@@ -108,6 +108,11 @@ const isEmpty = (v: unknown): boolean => v === null || v === undefined || v === 
       border: 0;
       border-radius: 0.25rem;
     }
+    /* Show the value exactly as it is copied: a themed card header uppercases its text,
+       which turned a lowercase code, username or email into something else on screen. */
+    .doc-number strong {
+      text-transform: none;
+    }
     .doc-number:focus-visible {
       outline: 0;
       box-shadow: 0 0 0 0.2rem rgba(var(--cui-primary-rgb), 0.25);
