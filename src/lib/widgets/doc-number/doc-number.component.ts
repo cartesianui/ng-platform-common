@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject, input, signal } from '@angular/core';
+import { ChangeDetectionStrategy, booleanAttribute, Component, DestroyRef, computed, inject, input, signal } from '@angular/core';
 import { DOCUMENT } from '@angular/common';
 import { DevModeService } from '../../services/dev-mode.service';
 
@@ -34,6 +34,14 @@ const isEmpty = (v: unknown): boolean => v === null || v === undefined || v === 
  *   } @else {
  *     <strong>Details</strong>
  *   }
+ *
+ * A record with no human code at all can still offer "Copy ID": set `idOnly`, and with
+ * `value` empty the widget renders the Copy ID button alone (developer mode only, as
+ * above) instead of nothing. Off by default, so existing callers are unchanged.
+ *
+ * @example
+ *   <strong>Details</strong>
+ *   <doc-number idOnly [id]="register()?.id"></doc-number>
  */
 @Component({
   selector: 'doc-number',
@@ -58,7 +66,8 @@ const isEmpty = (v: unknown): boolean => v === null || v === undefined || v === 
           }
         </span>
       </button>
-      @if (showId()) {
+    }
+    @if (showId() && (value() || idOnly())) {
         <button
           type="button"
           class="doc-number doc-number--id btn btn-link p-0 text-reset text-decoration-none"
@@ -76,7 +85,8 @@ const isEmpty = (v: unknown): boolean => v === null || v === undefined || v === 
             }
           </span>
         </button>
-      }
+    }
+    @if (value() || (showId() && idOnly())) {
       <span class="visually-hidden" aria-live="polite">{{ announcement() }}</span>
     }
   `,
@@ -97,6 +107,11 @@ const isEmpty = (v: unknown): boolean => v === null || v === undefined || v === 
       vertical-align: baseline;
       border: 0;
       border-radius: 0.25rem;
+    }
+    /* Show the value exactly as it is copied: a themed card header uppercases its text,
+       which turned a lowercase code, username or email into something else on screen. */
+    .doc-number strong {
+      text-transform: none;
     }
     .doc-number:focus-visible {
       outline: 0;
@@ -152,6 +167,12 @@ export class DocNumberComponent {
 
   /** The record's id. With developer mode on, a "Copy ID" button copies it. */
   readonly id = input<string | number | null | undefined>(undefined);
+
+  /**
+   * With `value` empty, render the Copy ID button alone (developer mode only) instead of
+   * nothing. Off by default, so existing callers are unchanged.
+   */
+  readonly idOnly = input(false, { transform: booleanAttribute });
 
   /** Which value was just copied, for the ~1.5s feedback. */
   protected readonly copied = signal<'number' | 'id' | null>(null);
