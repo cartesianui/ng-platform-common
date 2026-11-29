@@ -72,7 +72,7 @@ const isEmpty = (v: unknown): boolean => v === null || v === undefined || v === 
           type="button"
           class="doc-number doc-number--id btn btn-link p-0 text-reset text-decoration-none"
           [class.is-copied]="copied() === 'id'"
-          aria-label="Copy document ID"
+          aria-label="Copy ID"
           title="Copy ID"
           (click)="copy('id')"
         >
