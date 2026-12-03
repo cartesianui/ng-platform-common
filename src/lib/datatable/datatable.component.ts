@@ -1,7 +1,8 @@
 import {
   Component, Input, Output, EventEmitter,
   ContentChildren, ViewChild, QueryList,
-  ChangeDetectionStrategy, TemplateRef
+  ChangeDetectionStrategy, TemplateRef,
+  AfterViewInit, OnDestroy, ElementRef, NgZone, inject
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { NgxDatatableModule, DatatableComponent as NgxDatatableComponent } from '@swimlane/ngx-datatable';
@@ -15,7 +16,13 @@ import { FormatterRegistry } from '../models/formatter.registry';
   standalone: true,
   imports: [CommonModule, NgxDatatableModule]
 })
-export class AppDatatableComponent {
+export class AppDatatableComponent implements AfterViewInit, OnDestroy {
+
+  private readonly host = inject(ElementRef<HTMLElement>);
+  private readonly zone = inject(NgZone);
+  private resizeObserver?: ResizeObserver;
+  private resizeTimer?: ReturnType<typeof setTimeout>;
+  private lastWidth = 0;
 
   // === Required Inputs ===
   @Input() rows: any[] = [];
@@ -71,6 +78,35 @@ export class AppDatatableComponent {
 
   // === NgxDatatable Reference ===
   @ViewChild('dtTable') table: NgxDatatableComponent;
+
+  // === Width changes ===
+  // ngx-datatable sizes its columns once; a window resize or a sidebar
+  // collapse left the old widths (and a horizontal scroll) until the next
+  // navigation. Watch the host width and recalculate, debounced.
+
+  ngAfterViewInit(): void {
+    if (typeof ResizeObserver === 'undefined') return;
+    this.zone.runOutsideAngular(() => {
+      this.resizeObserver = new ResizeObserver((entries) => {
+        const width = Math.round(entries[0]?.contentRect.width ?? 0);
+        if (width === 0 || width === this.lastWidth) return;
+        const first = this.lastWidth === 0;
+        this.lastWidth = width;
+        if (first) return;
+        clearTimeout(this.resizeTimer);
+        this.resizeTimer = setTimeout(() => this.zone.run(() => this.table?.recalculate()), 150);
+      });
+      // <app-datatable> is an inline host (no box of its own), so watch its
+      // container: that is the width the table flexes into.
+      const target = this.host.nativeElement.parentElement ?? this.host.nativeElement;
+      this.resizeObserver.observe(target);
+    });
+  }
+
+  ngOnDestroy(): void {
+    this.resizeObserver?.disconnect();
+    clearTimeout(this.resizeTimer);
+  }
 
   // === Internal Event Handlers ===
 
