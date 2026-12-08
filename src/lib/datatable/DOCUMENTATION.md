@@ -110,7 +110,7 @@ Shared wrapper that replaces ~50 lines of repeated ngx-datatable boilerplate in 
 | `selected` | `any[]` | `[]` | Selected rows |
 | `tableClass` | `string` | `'material'` | CSS class (`'material'`, `'material compact'`) |
 | `columnMode` | `string` | `'force'` | ngx-datatable column mode |
-| `scrollbarH` | `boolean \| null` | `null` | Horizontal scroll when the columns are wider than the container. `null`: ON for an embedded table (`embedded` in `tableClass`, or a `.dt-embedded` wrapper), OFF for a full-page listing |
+| `scrollbarH` | `boolean \| null` | `null` | Horizontal scroll when the columns are wider than the container. `null`: ON for an embedded table (`embedded` in `tableClass`, or a `.dt-embedded` wrapper), OFF for a full-page listing. Always OFF while there are no rows, so the empty message stays centred in view |
 | `headerHeight` | `number` | `50` | Header row height |
 | `footerHeight` | `number` | `50` | Footer row height |
 | `rowHeight` | `number \| string` | `43` | Data row height |

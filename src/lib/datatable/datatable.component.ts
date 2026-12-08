@@ -88,8 +88,14 @@ export class AppDatatableComponent implements OnInit, AfterViewInit, OnDestroy {
   /** Whether this table sits embedded, read once (its wrapper does not change). */
   private embedded = false;
 
-  /** The `scrollbarH` handed to ngx-datatable: the input when set, else ON for an embedded table. */
+  /**
+   * The `scrollbarH` handed to ngx-datatable: the input when set, else ON for an embedded table.
+   * Always OFF with no rows, so the columns fit the frame and the empty message centres in what
+   * is visible (with scroll on it centres across the full column width, off-screen on a phone).
+   * ngx-datatable recalculates its columns when the rows change, so it re-lays out either way.
+   */
   get horizontalScroll(): boolean {
+    if (!this.rows?.length) return false;
     return this.scrollbarH ?? this.embedded;
   }
 
