@@ -2,7 +2,7 @@ import {
   Component, Input, Output, EventEmitter,
   ContentChildren, ViewChild, QueryList,
   ChangeDetectionStrategy, TemplateRef,
-  AfterViewInit, OnDestroy, ElementRef, NgZone, inject
+  AfterViewInit, OnDestroy, OnInit, ElementRef, NgZone, inject
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { NgxDatatableModule, DatatableComponent as NgxDatatableComponent } from '@swimlane/ngx-datatable';
@@ -16,7 +16,7 @@ import { FormatterRegistry } from '../models/formatter.registry';
   standalone: true,
   imports: [CommonModule, NgxDatatableModule]
 })
-export class AppDatatableComponent implements AfterViewInit, OnDestroy {
+export class AppDatatableComponent implements OnInit, AfterViewInit, OnDestroy {
 
   private readonly host = inject(ElementRef<HTMLElement>);
   private readonly zone = inject(NgZone);
@@ -50,6 +50,15 @@ export class AppDatatableComponent implements AfterViewInit, OnDestroy {
   @Input() detailRowHeight: number | string = 'auto';
   /** Text shown when there are no rows. Callers can pass a friendlier, entity-specific line. */
   @Input() emptyMessage: string = 'No records found';
+  /**
+   * Horizontal scroll (ngx-datatable's `scrollbarH`). When a table's columns are wider
+   * than its container, the body scrolls sideways (columns keep their widths) instead of
+   * being clipped. Left unset, it is ON for an embedded table (an `embedded` token in
+   * `tableClass`, or a `.dt-embedded` wrapper: a listing inside a document's tab or
+   * detail page) and OFF for a full-page listing, which keeps its squeeze-to-fit
+   * behaviour. Pass `true` / `false` to choose explicitly.
+   */
+  @Input() scrollbarH: boolean | null = null;
 
   // === Outputs ===
   @Output() selectChange = new EventEmitter<any>();
@@ -74,6 +83,29 @@ export class AppDatatableComponent implements AfterViewInit, OnDestroy {
     const n = Number(this.count);
     if (this.count !== null && this.count !== undefined && Number.isFinite(n)) return n;
     return this.rows?.length ?? 0;
+  }
+
+  /** Whether this table sits embedded, read once (its wrapper does not change). */
+  private embedded = false;
+
+  /**
+   * The `scrollbarH` handed to ngx-datatable: the input when set, else ON for an embedded table.
+   * Always OFF with no rows, so the columns fit the frame and the empty message centres in what
+   * is visible (with scroll on it centres across the full column width, off-screen on a phone).
+   * ngx-datatable recalculates its columns when the rows change, so it re-lays out either way.
+   */
+  get horizontalScroll(): boolean {
+    if (!this.rows?.length) return false;
+    return this.scrollbarH ?? this.embedded;
+  }
+
+  ngOnInit(): void {
+    this.embedded = this.isEmbedded();
+  }
+
+  private isEmbedded(): boolean {
+    if ((this.tableClass ?? '').split(/\s+/).includes('embedded')) return true;
+    return !!this.host.nativeElement.closest?.('.dt-embedded');
   }
 
   // === NgxDatatable Reference ===
