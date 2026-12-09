@@ -170,6 +170,8 @@ import { DatetimeService } from '../../services';
       align-items: center;
       gap: 0.55rem;
       flex: 1;
+      /* lets the pill shrink below its input's intrinsic width, so Filters stays on screen at 390 */
+      min-width: 0;
       max-width: 430px;
       margin: 0;
       padding: 0.625rem 0.85rem;
