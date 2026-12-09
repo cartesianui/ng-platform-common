@@ -47,10 +47,47 @@
       justify-content: flex-start;
     }
   }
+
+  // The search column only shows when a listing bar has a search box; otherwise it is an empty
+  // column. In the page-title row and the card header the theme makes this row nowrap and
+  // shrink-wrapped, so below md the empty column kept its share and pushed the buttons off the
+  // screen (Create cut off, pages 468-681px wide at 390). Hidden everywhere; the row then
+  // right-aligns the buttons itself, which is what the empty column's flex-grow did at md+.
+  > .row {
+    justify-content: flex-end;
+  }
+
+  > .row > .col-md:not(:has(.input-group)) {
+    display: none;
+  }
 }
+
+// Below md: let the row wrap inside the width it is given. Bootstrap gives every column
+// `width: 100%` here, which inside the theme's shrink-wrapped row (`width: auto`) sizes the row
+// to its content and lets it run past the screen. `:host` lifts these over the theme's
+// `.card > .card-header page-actions .app-actions .row` rules. Not the drawer title bar: there the
+// bar is moved out of the host and `.app-actions--header` below lays it out.
+@media (max-width: 767.98px) {
+  :host {
+    max-width: 100%;
+    min-width: 0;
+  }
+
+  :host .app-actions > .row {
+    flex-wrap: wrap;
+    justify-content: flex-start;
+  }
+
+  :host .app-actions > .row > * {
+    flex: 0 1 auto;
+    width: auto;
+    min-width: 0;
+  }
+}
+
 // In a drawer's title bar (moved there by `ACTIONS_HEADER_HOST`, see the component): one compact
-// right-aligned group, no bottom spacing and no grid gutters. The search column only shows when a
-// listing bar has a search box; otherwise it would leave an empty gap.
+// right-aligned group, no bottom spacing and no grid gutters. The empty search column is hidden by
+// the `.app-actions` rule above.
 .app-actions.app-actions--header {
   padding-bottom: 0;
   min-width: 0;
@@ -68,10 +105,6 @@
     min-width: 0;
     margin: 0;
     padding: 0;
-  }
-
-  > .row > .col-md:not(:has(.input-group)) {
-    display: none;
   }
 }
 
