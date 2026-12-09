@@ -40,6 +40,8 @@ export class DecimalFormatDirective implements OnInit {
   private selectOnMouseUp = false;
 
   ngOnInit(): void {
+    this.guardWritesWhileFocused();
+
     // Pad the initial value once the form control has it. Use a microtask
     // so we don't race ControlValueAccessor's initial write.
     queueMicrotask(() => this.formatToInput(this.readValue()));
@@ -63,6 +65,47 @@ export class DecimalFormatDirective implements OnInit {
     // to it (`5.00` + `6` → `6`, not `5.006`).
     this.el.nativeElement.select();
     this.selectOnMouseUp = true;
+  }
+
+  /**
+   * A model-side write that lands while the user is in the field must not undo
+   * the focus selection. Repeatable rows round-trip their values through the
+   * parent on a debounce and patch the whole row back (`patchFormFromData`,
+   * `emitEvent: false`), so the ControlValueAccessor rewrites this input with
+   * the padded `17.00` a few hundred ms after focus — the selection collapses
+   * to a caret at the end and typing `5` gives `17.005`. Seen on Shift+Tab back
+   * from Discount, whose blur starts that round-trip. `valueChanges` cannot see
+   * these writes (no event), so wrap the accessor's `writeValue` instead.
+   */
+  private guardWritesWhileFocused(): void {
+    const accessor = this.ngControl?.valueAccessor;
+    if (!accessor) return;
+    const write = accessor.writeValue.bind(accessor);
+    accessor.writeValue = (v: any) => {
+      const input = this.el.nativeElement;
+      if (document.activeElement !== input) {
+        write(v);
+        return;
+      }
+      // Same number as what is shown: nothing to change, so leave the text,
+      // caret and selection exactly as the user has them.
+      if (this.sameNumber(v, input.value)) return;
+      // A genuinely new value: show it raw, as on focus, and keep the field
+      // selected if it was.
+      const allSelected =
+        input.value.length > 0 && input.selectionStart === 0 && input.selectionEnd === input.value.length;
+      write(v);
+      this.showRawValue();
+      if (allSelected) input.select();
+    };
+  }
+
+  private sameNumber(a: any, b: any): boolean {
+    const isBlank = (x: any) => x === null || x === undefined || x === '';
+    if (isBlank(a) || isBlank(b)) return isBlank(a) && isBlank(b);
+    const na = typeof a === 'number' ? a : parseFloat(a);
+    const nb = typeof b === 'number' ? b : parseFloat(b);
+    return Number.isFinite(na) && Number.isFinite(nb) && na === nb;
   }
 
   // A focusing click's mouseup can collapse the selection (WebKit); swallow
