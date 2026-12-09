@@ -11,7 +11,8 @@ import { roundDecimal } from '../helpers/currency.helpers';
  *
  * Behaviour:
  * - On focus: shows the raw form-value so the user can edit freely (e.g.
- *   type `24` without seeing it snap to `24.00` mid-keystroke).
+ *   type `24` without seeing it snap to `24.00` mid-keystroke), and selects
+ *   it so typing replaces the value rather than appending to it.
  * - On blur: rounds via `roundDecimal` and pads to 2dp (`.toFixed(2)`) so
  *   `24` → `24.00`, `24.1` → `24.10`, `24.150000003` → `24.15`. The form
  *   control value is updated to the rounded numeric (string-form, since
@@ -36,6 +37,7 @@ export class DecimalFormatDirective implements OnInit {
   @Optional() private ngControl = inject(NgControl, { optional: true });
 
   private readonly precision = 2;
+  private selectOnMouseUp = false;
 
   ngOnInit(): void {
     // Pad the initial value once the form control has it. Use a microtask
@@ -56,6 +58,24 @@ export class DecimalFormatDirective implements OnInit {
 
   @HostListener('focus')
   onFocus(): void {
+    this.showRawValue();
+    // Select the content so typing replaces the value instead of appending
+    // to it (`5.00` + `6` → `6`, not `5.006`).
+    this.el.nativeElement.select();
+    this.selectOnMouseUp = true;
+  }
+
+  // A focusing click's mouseup can collapse the selection (WebKit); swallow
+  // that one mouseup so the selection survives. Later clicks place the caret.
+  @HostListener('mouseup', ['$event'])
+  onMouseUp(event: MouseEvent): void {
+    if (this.selectOnMouseUp) {
+      event.preventDefault();
+      this.selectOnMouseUp = false;
+    }
+  }
+
+  private showRawValue(): void {
     // Strip trailing zeros for editing convenience: `24.00` → `24`,
     // `24.10` → `24.1`. The form value stays untouched.
     const raw = this.readValue();
@@ -68,6 +88,7 @@ export class DecimalFormatDirective implements OnInit {
 
   @HostListener('blur')
   onBlur(): void {
+    this.selectOnMouseUp = false;
     const raw = this.el.nativeElement.value;
     if (raw === null || raw === undefined || raw === '') {
       // Leave empty value alone — let validators decide if it's required.
