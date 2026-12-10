@@ -163,3 +163,32 @@ export function formatPrice(
     maximumFractionDigits: 2,
   }).format(n);
 }
+
+/**
+ * The currency symbol alone ("Rs"), for the prefix of an amount INPUT box
+ * (`<span class="input-group-text">{{ symbol }}</span>`). Worked out the
+ * same way the `regionalCurrency` pipe shows amounts: `Intl.NumberFormat`
+ * with the regional locale and `currencyDisplay: 'symbol'` (the pipe's
+ * default), keeping only the `currency` part. So the box reads "Rs" exactly
+ * like every amount on screen; never hard-code a symbol or show the ISO
+ * code as a prefix.
+ *
+ * `currency` defaults to the regional currency (`cartesian.regional`). Pass
+ * a record's own currency code (e.g. a payroll run's) to show its symbol
+ * instead; an empty value falls back to the regional one. If Intl rejects
+ * the code, the code itself is returned.
+ */
+export function regionalCurrencySymbol(currency?: string | null): string {
+  const code = currency || regionalCurrency();
+  try {
+    return new Intl.NumberFormat(regionalLocale(), {
+      style: 'currency',
+      currency: code,
+      currencyDisplay: 'symbol',
+    })
+      .formatToParts(0)
+      .find((part) => part.type === 'currency')?.value ?? code;
+  } catch {
+    return code;
+  }
+}
