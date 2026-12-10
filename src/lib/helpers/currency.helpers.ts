@@ -30,13 +30,25 @@ import { regionalCurrency, regionalLocale } from './regional.helpers';
  * Defaults to 2dp (matches the BE money column precision — `decimal(15,2)`
  * on inventory/doc total columns). Pass `precision` for higher-precision
  * cases (unit prices with 4dp, tax rates, etc.).
+ *
+ * Rounds the way the BE does (PHP `round($x, 2)`): half AWAY FROM ZERO, on
+ * the DECIMAL value. A plain `Math.round(n * 100) / 100` got half-paisa
+ * values wrong: 7.50 × 17% = 1.275 is stored as 1.27499999999999991…, so it
+ * rounded to 1.27 while the invoice booked 1.28, and the till collected one
+ * paisa less than the document (QA, POS, INV-2026-0427). PHP avoids this by
+ * pre-rounding to 15 significant digits before it rounds; `toPrecision(15)`
+ * does the same here. Negative halves go away from zero too (-1.275 → -1.28),
+ * where `Math.round` went up (-1.27).
  */
 export function roundDecimal(value: number | string | null | undefined, precision = 2): number {
   if (value === null || value === undefined || value === '') return 0;
   const n = typeof value === 'string' ? parseFloat(value) : value;
   if (!Number.isFinite(n)) return 0;
   const factor = Math.pow(10, precision);
-  return Math.round(n * factor) / factor;
+  const scaled = Number((Math.abs(n) * factor).toPrecision(15));
+  const rounded = Math.round(scaled) / factor;
+  // `rounded !== 0` so a tiny negative (-0.001) comes back as 0, not -0.
+  return n < 0 && rounded !== 0 ? -rounded : rounded;
 }
 
 /**
