@@ -5,6 +5,12 @@
     "outDir": "../../../out-tsc/spec",
     "types": ["jasmine"]
   },
-  "files": ["src/test.ts"],
+  /*
+   * `cartesian` (the runtime global `regional.helpers.ts` reads) is declared in
+   * `@cartesianui/js/cartesian.d.ts`, which the app tsconfigs pull in through their own `typings.d.ts`.
+   * This library's `include` glob cannot reach it, so without this line `ng test common` fails to
+   * compile on `TS2304: Cannot find name 'cartesian'`. Same fix as billing-invoice's tsconfig.spec.json.
+   */
+  "files": ["src/test.ts", "../../../node_modules/@cartesianui/js/cartesian.d.ts"],
   "include": ["**/*.spec.ts", "**/*.d.ts"]
 }
