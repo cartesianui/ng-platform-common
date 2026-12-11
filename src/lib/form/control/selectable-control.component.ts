@@ -1005,7 +1005,10 @@ export class SelectableControlComponent<T = any> implements OnDestroy, AfterView
   writeValue(value: any): void {
     // If options are not yet available, store pending and resolve later
     if (!this.options()?.length && !(this.items() && this.items().length)) {
-      this.pendingRawValue = value;
+      // An empty create form hands us '' (formatForForm falls back to ''), not null.
+      // '' is no value to resolve: kept as pending, the first search response
+      // "resolved" it and cleared the text the user was typing.
+      this.pendingRawValue = value === '' ? null : value;
 
       // If we have a URL configured and the value is a valid ID, fetch it immediately
       const url = this.getByIdUrl() ?? this.optionsUrl() ?? this.url();
