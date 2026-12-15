@@ -8,6 +8,7 @@ import { SearchFieldDescriptor } from '../../models/types';
 import { SelectableControlComponent } from '../../form/control/selectable-control.component';
 import { SelectControlComponent } from '../../form/control/select-control.component';
 import { DatetimeService } from '../../services';
+import { fromPickerDate, toPickerDate } from '../../helpers/picker-date.helpers';
 
 @Component({
   selector: 'search-panel',
@@ -373,10 +374,10 @@ export class SearchPanelComponent implements OnInit, OnDestroy {
       if (field.type === 'daterange' && where.operator === 'between' && typeof where.value === 'string') {
         const [startStr, endStr] = where.value.split(',');
         if (startStr && endStr) {
-          this.fieldDateRangeValues[field.key] = [new Date(startStr), new Date(endStr)];
+          this.fieldDateRangeValues[field.key] = [this.pickerDay(startStr), this.pickerDay(endStr)];
         }
       } else if (field.type === 'date' && typeof where.value === 'string') {
-        this.fieldDateValues[field.key] = new Date(where.value);
+        this.fieldDateValues[field.key] = this.pickerDay(where.value);
       } else {
         this.fieldValues[field.key] = where.value;
       }
@@ -433,10 +434,15 @@ export class SearchPanelComponent implements OnInit, OnDestroy {
     this.applyFilter(field, value || null);
   }
 
+  /** `YYYY-MM-DD` from the URL, as the day the picker draws. These pickers are `[bsValue]`-bound: no form control. */
+  private pickerDay(day: string): Date {
+    return toPickerDate(DatetimeService.fromISO(day).toJSDate());
+  }
+
   onDateChange(field: SearchFieldDescriptor, date: Date): void {
     if (date) {
       this.fieldDateValues[field.key] = date;
-      const apiDate = DatetimeService.fromJSDate(date).toISODate(); // YYYY-MM-DD
+      const apiDate = DatetimeService.fromJSDate(fromPickerDate(date)).toISODate(); // YYYY-MM-DD
       this.applyFilter(field, apiDate);
     } else {
       this.fieldDateValues[field.key] = null;
@@ -447,8 +453,8 @@ export class SearchPanelComponent implements OnInit, OnDestroy {
   onDateRangePickerChange(field: SearchFieldDescriptor, dates: [Date, Date]): void {
     if (dates && dates[0] && dates[1]) {
       this.fieldDateRangeValues[field.key] = dates;
-      const start = DatetimeService.fromJSDate(dates[0]).toISODate(); // YYYY-MM-DD
-      const end = DatetimeService.fromJSDate(dates[1]).toISODate();   // YYYY-MM-DD
+      const start = DatetimeService.fromJSDate(fromPickerDate(dates[0])).toISODate(); // YYYY-MM-DD
+      const end = DatetimeService.fromJSDate(fromPickerDate(dates[1])).toISODate();   // YYYY-MM-DD
       this.trackFilter(field.key, true);
       this.criteria.page(1);
       this.criteria.whereBetween(field.key, [start, end]);
