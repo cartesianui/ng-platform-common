@@ -2,7 +2,7 @@ import { Component, Input, OnInit, OnDestroy, ChangeDetectionStrategy, ChangeDet
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Subject, Subscription, debounceTime } from 'rxjs';
-import { BsDatepickerModule } from 'ngx-bootstrap/datepicker';
+import { BsDatepickerConfig, BsDatepickerModule } from 'ngx-bootstrap/datepicker';
 import { RequestCriteria } from '@cartesianui/platform-core';
 import { SearchFieldDescriptor } from '../../models/types';
 import { SelectableControlComponent } from '../../form/control/selectable-control.component';
@@ -316,6 +316,9 @@ export class SearchPanelComponent implements OnInit, OnDestroy {
   // Date range values as [Date, Date] (for bsDaterangepicker binding)
   fieldDateRangeValues: Record<string, [Date, Date] | null> = {};
 
+  /** `usePickerTimeZone()` does not reach the date RANGE picker, so this panel applies the global zone to it. */
+  private readonly pickerConfig = inject(BsDatepickerConfig);
+
   // Debounce for text inputs
   private textSubject = new Subject<{ field: SearchFieldDescriptor; value: string | null }>();
   private quickSearchSubject = new Subject<string | null>();
@@ -374,10 +377,10 @@ export class SearchPanelComponent implements OnInit, OnDestroy {
       if (field.type === 'daterange' && where.operator === 'between' && typeof where.value === 'string') {
         const [startStr, endStr] = where.value.split(',');
         if (startStr && endStr) {
-          this.fieldDateRangeValues[field.key] = [this.pickerDay(startStr), this.pickerDay(endStr)];
+          this.fieldDateRangeValues[field.key] = [this.rangeDay(startStr), this.rangeDay(endStr)];
         }
       } else if (field.type === 'date' && typeof where.value === 'string') {
-        this.fieldDateValues[field.key] = this.pickerDay(where.value);
+        this.fieldDateValues[field.key] = DatetimeService.fromISO(where.value).toJSDate();
       } else {
         this.fieldValues[field.key] = where.value;
       }
@@ -434,15 +437,15 @@ export class SearchPanelComponent implements OnInit, OnDestroy {
     this.applyFilter(field, value || null);
   }
 
-  /** `YYYY-MM-DD` from the URL, as the day the picker draws. These pickers are `[bsValue]`-bound: no form control. */
-  private pickerDay(day: string): Date {
-    return toPickerDate(DatetimeService.fromISO(day).toJSDate());
+  /** `YYYY-MM-DD` as the day the range picker draws. */
+  private rangeDay(day: string): Date {
+    return toPickerDate(DatetimeService.fromISO(day).toJSDate(), this.pickerConfig.timeZone);
   }
 
   onDateChange(field: SearchFieldDescriptor, date: Date): void {
     if (date) {
       this.fieldDateValues[field.key] = date;
-      const apiDate = DatetimeService.fromJSDate(fromPickerDate(date)).toISODate(); // YYYY-MM-DD
+      const apiDate = DatetimeService.fromJSDate(date).toISODate(); // YYYY-MM-DD
       this.applyFilter(field, apiDate);
     } else {
       this.fieldDateValues[field.key] = null;
@@ -453,8 +456,8 @@ export class SearchPanelComponent implements OnInit, OnDestroy {
   onDateRangePickerChange(field: SearchFieldDescriptor, dates: [Date, Date]): void {
     if (dates && dates[0] && dates[1]) {
       this.fieldDateRangeValues[field.key] = dates;
-      const start = DatetimeService.fromJSDate(fromPickerDate(dates[0])).toISODate(); // YYYY-MM-DD
-      const end = DatetimeService.fromJSDate(fromPickerDate(dates[1])).toISODate();   // YYYY-MM-DD
+      const start = DatetimeService.fromJSDate(fromPickerDate(dates[0], this.pickerConfig.timeZone)).toISODate(); // YYYY-MM-DD
+      const end = DatetimeService.fromJSDate(fromPickerDate(dates[1], this.pickerConfig.timeZone)).toISODate();   // YYYY-MM-DD
       this.trackFilter(field.key, true);
       this.criteria.page(1);
       this.criteria.whereBetween(field.key, [start, end]);
