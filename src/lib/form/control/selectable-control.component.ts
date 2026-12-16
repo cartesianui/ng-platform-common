@@ -37,12 +37,15 @@ import {
   Observer,
   Subscription,
   asapScheduler,
+  catchError,
   forkJoin,
   map,
   observeOn,
   of,
+  shareReplay,
   switchMap,
-  tap
+  tap,
+  throwError
 } from 'rxjs';
 import { AppConfig, ObjectUtils, RequestCriteria, unwrapFractalData } from '@cartesianui/platform-core';
 import { isUuid, isValidInteger } from '../../helpers';;
@@ -602,6 +605,36 @@ export class SelectableControlComponent<T = any> implements OnDestroy, AfterView
     return criteria;
   }
 
+  /**
+   * By-id reads in flight or just answered, keyed by URL, shared by every picker. An edit form asks for
+   * the same record several times while it draws: the value and the URL effect each ask, a redrawn line
+   * row asks again, and two lines can hold one product. Kept only long enough for the form to settle,
+   * so a later open reads afresh; a failed read is dropped at once, so a retry goes out.
+   */
+  private static readonly byIdReads = new Map<string, Observable<any>>();
+  private static readonly BY_ID_SHARE_MS = 2000;
+
+  private readById(url: string, id: any): Observable<any> {
+    const reads = SelectableControlComponent.byIdReads;
+    const key = this.buildByIdUrl(url, id);
+    const existing = reads.get(key);
+    if (existing) return existing;
+
+    const drop = () => {
+      if (reads.get(key) === read) reads.delete(key);
+    };
+    const read: Observable<any> = this.http.get<any>(key).pipe(
+      tap(() => setTimeout(drop, SelectableControlComponent.BY_ID_SHARE_MS)),
+      catchError((error) => {
+        drop();
+        return throwError(() => error);
+      }),
+      shareReplay(1)
+    );
+    reads.set(key, read);
+    return read;
+  }
+
   // Fetch multiple items by ids in parallel (used for multi-select edit
   // prefill, where the form value is an id[] but the picker has no items
   // pre-loaded). Mirrors `getItemById` but merges results into `items()` and
@@ -610,9 +643,7 @@ export class SelectableControlComponent<T = any> implements OnDestroy, AfterView
     const url = this.getByIdUrl() ?? this.optionsUrl() ?? this.url();
     if (!url) return;
 
-    const requests = ids.map((id) =>
-      this.http.get<any>(this.buildByIdUrl(url, id))
-    );
+    const requests = ids.map((id) => this.readById(url, id));
 
     this.subs.add(
       forkJoin(requests).subscribe({
@@ -714,8 +745,7 @@ export class SelectableControlComponent<T = any> implements OnDestroy, AfterView
     }
 
     this.subs.add(
-      this.http
-        .get<any>(this.buildByIdUrl(url, id))
+      this.readById(url, id)
         .subscribe({
           next: (res) => {
             // Handle wrapped response (e.g., { data: {...} })
