@@ -1,9 +1,17 @@
-import { ChangeDetectionStrategy, booleanAttribute, Component, DestroyRef, computed, inject, input, signal } from '@angular/core';
+import { ChangeDetectionStrategy, booleanAttribute, Component, DestroyRef, Injector, computed, inject, input, signal } from '@angular/core';
 import { DOCUMENT } from '@angular/common';
+import { HttpClient } from '@angular/common/http';
+import { AppConfig } from '@cartesianui/platform-core';
+import { formatRegionalDate } from '../../helpers/regional.helpers';
 import { DevModeService } from '../../services/dev-mode.service';
 
 /** How long the "Copied" state stays before the copy icon comes back. */
 const COPIED_MS = 1500;
+
+const CREATOR_ERRORS: Record<number, string> = {
+  403: 'Created by: only an admin can see this',
+  404: 'Created by: not available for this record'
+};
 
 const isEmpty = (v: unknown): boolean => v === null || v === undefined || v === '';
 
@@ -25,6 +33,10 @@ const isEmpty = (v: unknown): boolean => v === null || v === undefined || v === 
  * the documented way, or Ctrl+Shift+Alt+U where the OS allows) and `id` set, a second
  * small icon button (fingerprint, "Copy ID") follows and copies the record id, with the
  * same feedback and fallback. The two buttons are siblings, never nested.
+ *
+ * Beside "Copy ID" a person icon ("Created by") asks the API who created the record and shows
+ * the answer until it is pressed again. The request is made on the press only. Admins only:
+ * the API refuses anyone else.
  *
  * Renders nothing when `value` is empty, so the caller keeps its own fallback:
  *
@@ -85,6 +97,22 @@ const isEmpty = (v: unknown): boolean => v === null || v === undefined || v === 
             }
           </span>
         </button>
+        <button
+          type="button"
+          class="doc-number doc-number--creator btn btn-link p-0 text-reset text-decoration-none"
+          [class.is-open]="creatorText()"
+          aria-label="Created by"
+          title="Created by"
+          [disabled]="loadingCreator()"
+          (click)="toggleCreator()"
+        >
+          <span class="doc-number__icon" aria-hidden="true">
+            <i class="fa-regular fa-user"></i>
+            @if (creatorText()) {
+              <span class="doc-number__tip">{{ creatorText() }}</span>
+            }
+          </span>
+        </button>
     }
     @if (value() || (showId() && idOnly())) {
       <span class="visually-hidden" aria-live="polite">{{ announcement() }}</span>
@@ -131,6 +159,9 @@ const isEmpty = (v: unknown): boolean => v === null || v === undefined || v === 
       color: var(--cui-primary);
       opacity: 1;
     }
+    .doc-number.is-open .doc-number__icon {
+      opacity: 1;
+    }
     .doc-number.is-copied .doc-number__icon {
       color: var(--cui-success);
       opacity: 1;
@@ -160,6 +191,7 @@ const isEmpty = (v: unknown): boolean => v === null || v === undefined || v === 
 export class DocNumberComponent {
   private readonly document = inject(DOCUMENT);
   private readonly devMode = inject(DevModeService);
+  private readonly injector = inject(Injector);
   private timer: ReturnType<typeof setTimeout> | undefined;
 
   /** The document number to show and copy. Empty, null or undefined renders nothing. */
@@ -183,9 +215,17 @@ export class DocNumberComponent {
     switch (this.copied()) {
       case 'number': return 'Copied ' + this.value();
       case 'id': return 'Copied document ID ' + this.id();
-      default: return '';
+      default: return this.creatorText();
     }
   });
+
+  /** The answer to "Created by", with the id it is about: another record's is never shown. */
+  private readonly creator = signal<{ id: unknown; text: string } | null>(null);
+  protected readonly creatorText = computed(() => {
+    const creator = this.creator();
+    return this.showId() && creator?.id === this.id() ? creator.text : '';
+  });
+  protected readonly loadingCreator = signal(false);
 
   constructor() {
     inject(DestroyRef).onDestroy(() => clearTimeout(this.timer));
@@ -200,6 +240,32 @@ export class DocNumberComponent {
       this.clicks = [];
       this.devMode.toggle();
     }
+  }
+
+  protected toggleCreator(): void {
+    if (this.creatorText()) {
+      this.creator.set(null);
+      return;
+    }
+    const id = this.id();
+    const show = (text: string) => {
+      this.loadingCreator.set(false);
+      this.creator.set({ id, text });
+    };
+    this.loadingCreator.set(true);
+    // HttpClient is resolved on the press, so a host without it (tests, harness) still renders the widget.
+    this.injector
+      .get(HttpClient)
+      .get<{ data: { created_by_name: string | null; created_at: string | null } }>(
+        `${AppConfig.remoteServiceBaseUrl}/records/${encodeURIComponent(String(id))}/created-by`
+      )
+      .subscribe({
+        next: ({ data }) => {
+          const date = formatRegionalDate(data.created_at);
+          show(data.created_by_name ? `Created by ${data.created_by_name}${date ? ', ' + date : ''}` : 'Created by: not recorded');
+        },
+        error: (err) => show(CREATOR_ERRORS[err?.status] ?? 'Created by: could not be loaded')
+      });
   }
 
   protected async copy(which: 'number' | 'id'): Promise<void> {
