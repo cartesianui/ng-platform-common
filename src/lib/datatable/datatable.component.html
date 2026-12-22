@@ -94,9 +94,9 @@
     </ng-template>
   </ngx-datatable-column>
 
-  <!-- Expand/Collapse Column (auto-added when dtDetail is projected) -->
+  <!-- Expand/Collapse Column (auto-added when dtDetail is projected, unless the host draws its own toggle) -->
   <ngx-datatable-column
-    *ngIf="detailTemplate"
+    *ngIf="detailTemplate && detailToggleColumn"
     [width]="50"
     [sortable]="false"
     [canAutoResize]="false"
