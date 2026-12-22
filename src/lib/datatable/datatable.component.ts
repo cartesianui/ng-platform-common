@@ -61,6 +61,12 @@ export class AppDatatableComponent implements OnInit, AfterViewInit, OnDestroy {
    * behaviour. Pass `true` / `false` to choose explicitly.
    */
   @Input() scrollbarH: boolean | null = null;
+  /**
+   * Extra CSS class(es) for a data column, set on its header cell and on every body cell of that column
+   * (ngx-datatable's `headerClass` / `cellClass`). The host gets the column object and returns a class string,
+   * e.g. to colour a group of columns. Unset, the columns carry no extra class.
+   */
+  @Input() columnClass: ((col: any) => string) | null = null;
 
   // === Outputs ===
   @Output() selectChange = new EventEmitter<any>();
