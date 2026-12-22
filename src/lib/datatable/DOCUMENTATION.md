@@ -121,6 +121,7 @@ Shared wrapper that replaces ~50 lines of repeated ngx-datatable boilerplate in 
 | `detailRowHeight` | `number \| string` | `'auto'` | Row-detail expanded height |
 | `emptyMessage` | `string` | `'No records found'` | Text shown when there are no rows |
 | `detailTemplate` | `TemplateRef` | `null` | Template for expandable row detail |
+| `columnClass` | `((col) => string) \| null` | `null` | Extra class(es) for a data column, set on its header cell and every body cell of that column (ngx-datatable `headerClass` / `cellClass`). Gets the column object, e.g. to colour a group of columns |
 
 ### Outputs
 
