@@ -48,6 +48,8 @@ export class AppDatatableComponent implements OnInit, AfterViewInit, OnDestroy {
   @Input() sortType: string = 'single';
   @Input() showCheckboxColumn: boolean = true;
   @Input() detailRowHeight: number | string = 'auto';
+  /** Draw the built-in expand / collapse column on the right. Off when the host draws its own toggle (e.g. in the first column). */
+  @Input() detailToggleColumn = true;
   /** Text shown when there are no rows. Callers can pass a friendlier, entity-specific line. */
   @Input() emptyMessage: string = 'No records found';
   /**
