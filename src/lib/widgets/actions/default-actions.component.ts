@@ -69,6 +69,12 @@ export class DefaultActionsComponent implements AfterViewInit, OnDestroy {
     this._disabled = disabled;
   }
 
+  /**
+   * Why Save is off, e.g. `Reload first`. Turns Save off and shows the reason as its tooltip (a disabled button takes no
+   * pointer events by default, so its tooltip would never show: hence `pe-auto`). Null leaves Save to `disabled`.
+   */
+  readonly saveBlocked = input<string | null>(null);
+
   _hide: { [key: string]: boolean };
   @Input()
   set hide(hide: { [key: string]: boolean }) {
