@@ -32,7 +32,7 @@ export class AppDatatableComponent implements OnInit, AfterViewInit, OnDestroy {
   // Listings pass `sb.x.pagination()?.total`, which is undefined until the first
   // page lands (or when the response has no pagination meta). ngx-datatable then
   // renders "0 selected / NaN total". `footerCount` below falls back to the row
-  // count (0 for an empty listing) so the footer always shows a number.
+  // count so the footer always shows a number; with no rows either, see `unanswered`.
   @Input() count: number | null | undefined = 0;
   @Input() offset: number = 0;
   @Input() limit: number = 30;
@@ -100,6 +100,14 @@ export class AppDatatableComponent implements OnInit, AfterViewInit, OnDestroy {
     const n = Number(this.count);
     if (this.count !== null && this.count !== undefined && n !== LIST_NOT_LOADED && Number.isFinite(n)) return n;
     return this.rows?.length ?? 0;
+  }
+
+  /**
+   * No answer yet: the host's total is still undefined and there are no rows, so neither "No records found" nor
+   * "0 total" is known. A host with no total of its own passes `rows.length` (or nothing) and is never unanswered.
+   */
+  get unanswered(): boolean {
+    return (this.count === null || this.count === undefined) && !this.rows?.length;
   }
 
   /** Whether this table sits embedded, read once (its wrapper does not change). */

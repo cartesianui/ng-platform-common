@@ -128,8 +128,11 @@ export function entityFeature<T, TStateExtension extends Record<string, any> = {
     })),
     on(actions.deleteMany, (state, { ids }) => adapter.removeMany(ids, state)),
 
+    // An empty list forgets its total while it asks again, so an old "0 total" is not shown as the answer to the new
+    // question, nor after a failure. A list with rows keeps them and their total.
     on(actions.getAll, (state) => ({
       ...state,
+      meta: state.ids.length ? state.meta : null,
       get: { ...requestStarted }
     })),
     on(actions.getById, (state) => ({
@@ -139,7 +142,8 @@ export function entityFeature<T, TStateExtension extends Record<string, any> = {
     on(actions.load, (state, { entities, meta }) =>
       adapter.setAll(entities, {
         ...state,
-        meta,
+        // An answer without pagination is the whole list: its total is what it holds.
+        meta: meta?.pagination ? meta : { ...meta, pagination: { total: entities.length, count: entities.length } },
         get: { ...requestCompleted }
       })
     ),
