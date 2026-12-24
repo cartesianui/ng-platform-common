@@ -200,13 +200,14 @@
             <!-- Looks like a split button — [ Actions | ⋮ ] — but is ONE toggle, so either part opens
                  the menu. The wrapper is `.dropdown`, not `.btn-group`: in a btn-group the button is not
                  the last child (the menu follows it), so Bootstrap squares its right corners. Three dots instead of the caret (no `dropdown-toggle`, which draws the arrow). -->
-            <span *ngIf="showText()" class="d-flex align-items-center px-2">Actions</span>
+            <!-- Phones: the three dots alone (the button keeps its aria-label), so the bar stays on one row beside Save and Print. -->
+            <span *ngIf="showText()" class="d-none d-sm-flex align-items-center px-2" [class.border-end]="!attentionActions().length" [class.border-primary]="!attentionActions().length">Actions</span>
             <!-- The attention pointer: how many alert actions wait in the menu, from the chip's own
                  registry. Inside the button: `.bounded-form` clips overflow, so a corner badge is cut. -->
-            <span *ngIf="attentionActions().length" class="d-flex align-items-center pe-2" aria-hidden="true">
+            <span *ngIf="attentionActions().length" class="d-flex align-items-center px-2 ps-sm-0" [class.border-end]="showText()" [class.border-primary]="showText()" aria-hidden="true">
               <span class="attention-count" [attr.data-severity]="attention?.severity()">{{ attentionActions().length }}</span>
             </span>
-            <span class="d-flex align-items-center px-2" [class.border-start]="showText()" [class.border-primary]="showText()">
+            <span class="d-flex align-items-center px-2">
               <i class="fa-solid fa-ellipsis-vertical"></i>
             </span>
           </button>
