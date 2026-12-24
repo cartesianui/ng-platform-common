@@ -1,7 +1,7 @@
 // shared/utils/entity-feature.util.ts
 import { createFeature, createReducer, on, createSelector } from '@ngrx/store';
 import { EntityAdapter, createEntityAdapter, Update } from '@ngrx/entity';
-import { EntityStateExtended, requestCompleted, requestDefault, requestFailed, requestStarted, updateMetaState } from '@cartesianui/platform-common';
+import { EntityStateExtended, LIST_NOT_LOADED, requestCompleted, requestDefault, requestFailed, requestStarted, updateMetaState } from '@cartesianui/platform-common';
 
 export function entityFeature<T, TStateExtension extends Record<string, any> = {}>(
   featureKey: string,
@@ -148,8 +148,10 @@ export function entityFeature<T, TStateExtension extends Record<string, any> = {
       })
     ),
     on(actions.clear, (state) => adapter.removeAll(state)),
+    // A list that has never answered records the failure in its total, for `app-datatable` to say so.
     on(actions.getFailure, (state) => ({
       ...state,
+      meta: state.meta ?? { pagination: { total: LIST_NOT_LOADED } },
       get: { ...requestFailed }
     })),
 

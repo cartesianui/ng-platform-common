@@ -60,6 +60,12 @@ export type RequestState = {
   body?: unknown;
 };
 
+/**
+ * The total of a list that could not be loaded. Not null or undefined: in a template `pagination()?.total` is null
+ * while the first answer is still on its way.
+ */
+export const LIST_NOT_LOADED = -1;
+
 export type ResponseMeta = { pagination: Pagination } & { [key: string]: any };
 
 export type BaseState<T> = T;

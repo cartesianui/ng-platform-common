@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import { AppDatatableComponent, entityActions, entityFeature } from '@cartesianui/platform-common';
+import { AppDatatableComponent, LIST_NOT_LOADED, entityActions, entityFeature } from '@cartesianui/platform-common';
 
 /** A list that has not answered yet must not read as an empty one. */
 describe('app-datatable before the first answer', () => {
@@ -46,15 +46,15 @@ describe('the total an entity list keeps', () => {
   const total = (state: any): number | undefined => state.meta?.pagination?.total;
   const paged = (entities: any[], n: number): any => actions.load({ entities, meta: { pagination: { total: n } } });
 
-  it('is unknown until the first answer, and after a failure', () => {
+  it('is unknown until the first answer, and marked not loaded after a failure', () => {
     expect(total(run(actions.getAll({})))).toBeUndefined();
-    expect(total(run(actions.getAll({}), actions.getFailure({})))).toBeUndefined();
+    expect(total(run(actions.getAll({}), actions.getFailure({})))).toBe(LIST_NOT_LOADED);
   });
 
-  it('is unknown again when an empty list asks again, and stays so on a failure', () => {
+  it('is unknown again when an empty list asks again, and marked not loaded on a failure', () => {
     expect(total(run(paged([], 0)))).toBe(0);
     expect(total(run(paged([], 0), actions.getAll({})))).toBeUndefined();
-    expect(total(run(paged([], 0), actions.getAll({}), actions.getFailure({})))).toBeUndefined();
+    expect(total(run(paged([], 0), actions.getAll({}), actions.getFailure({})))).toBe(LIST_NOT_LOADED);
   });
 
   it('stays with the rows while a list with rows asks again', () => {

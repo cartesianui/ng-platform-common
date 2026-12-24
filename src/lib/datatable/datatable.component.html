@@ -6,7 +6,7 @@
   [columnMode]="columnMode"
   [scrollbarH]="horizontalScroll"
   [headerHeight]="headerHeight"
-  [footerHeight]="footerHeight"
+  [footerHeight]="failed ? 0 : footerHeight"
   [rowHeight]="rowHeight"
   [externalPaging]="externalPaging"
   [count]="footerCount"
@@ -18,7 +18,7 @@
   (page)="onPageInternal($event)"
   (sort)="onSortInternal($event)"
   [sortType]="sortType"
-  [messages]="{ emptyMessage: unanswered ? '' : emptyMessage, totalMessage: 'total' }"
+  [messages]="{ emptyMessage: failed ? failedMessage : unanswered ? '' : emptyMessage, totalMessage: 'total' }"
 >
   <!-- Nothing has answered yet: an empty footer of the same height, in place of "0 selected / 0 total". -->
   <ngx-datatable-footer *ngIf="unanswered">
