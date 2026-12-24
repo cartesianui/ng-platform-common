@@ -31,7 +31,7 @@ export function entityActions<TModel, TName extends string>(entityName: TName) {
       // `body` is the server's response, for a refusal the caller can answer — see `RequestState.body` (`F61`).
       'Create Failure': props<{ errors: IError; message: string; body?: unknown }>(),
       'Update Success': props<{ entity: TModel }>(),
-      'Update Failure': props<{ errors: IError; message: string }>(),
+      'Update Failure': props<{ errors: IError; message: string; body?: unknown }>(),
       'Delete Success': props<{ id: string }>(),
       'Delete Failure': props<{ errors: IError; message: string }>(),
       'Get Failure': props<{ errors: IError; message: string }>(),

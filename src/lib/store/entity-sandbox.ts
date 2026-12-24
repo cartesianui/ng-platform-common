@@ -74,6 +74,8 @@ export class EntitySandbox<T> extends Sandbox {
    */
   readonly createErrorMessage: Signal<string | null>;
   readonly updateFailed: Signal<boolean>;
+  /** The server's response body from the last FAILED update, or null: `createErrorBody` for the update slot. */
+  readonly updateErrorBody: Signal<unknown>;
   readonly deleteFailed: Signal<boolean>;
   readonly getFailed: Signal<boolean>;
 
@@ -148,6 +150,7 @@ export class EntitySandbox<T> extends Sandbox {
       return typeof message === 'string' && message !== '' ? message : null;
     });
     this.updateFailed = computed(() => this.updateState()?.failed ?? false);
+    this.updateErrorBody = computed(() => (this.updateState()?.failed ? this.updateState()?.body ?? null : null));
     this.deleteFailed = computed(() => this.deleteState()?.failed ?? false);
     this.getFailed = computed(() => this.getState()?.failed ?? false);
     
