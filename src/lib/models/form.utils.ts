@@ -61,11 +61,7 @@ export function formatForDb(
 
     return value ?? '';
   } catch (error) {
-    console.error(`[form.formatForDb] Error formatting field="${col.key}"`, {
-      field: col,
-      value: model.getValue(col.dataKey || col.key),
-      error
-    });
+    console.error(`[form.formatForDb] Error formatting field="${col.key}"`, { error });
     return model.getValue(col.dataKey || col.key) ?? '';
   }
 }
@@ -110,11 +106,7 @@ export function formatForForm(
 
     return value ?? '';
   } catch (error) {
-    console.error(`[form.formatForForm] Error formatting field="${col.key}"`, {
-      field: col,
-      value: model.getValue(col.dataKey || col.key),
-      error
-    });
+    console.error(`[form.formatForForm] Error formatting field="${col.key}"`, { error });
     return model.getValue(col.dataKey || col.key) ?? resolveDefaultValue(col.defaultValue) ?? '';
   }
 }
@@ -196,11 +188,7 @@ export function fromFormGroup(
 
         (model as any)[property] = value;
       } catch (error) {
-        console.error(`[form.fromFormGroup] Error processing field="${property}"`, {
-          property,
-          value: json[property],
-          error
-        });
+        console.error(`[form.fromFormGroup] Error processing field="${property}"`, { error });
         (model as any)[property] = json[property];
       }
     }

@@ -37,11 +37,7 @@ export function formatForDataTable(
 
     return value ?? '';
   } catch (error) {
-    console.error(`[datatable.formatForDataTable] Error formatting field="${col.key}"`, {
-      field: col,
-      value: model.getValue(col.dataKey || col.key),
-      error
-    });
+    console.error(`[datatable.formatForDataTable] Error formatting field="${col.key}"`, { error });
     return model.getValue(col.dataKey || col.key) ?? '';
   }
 }
