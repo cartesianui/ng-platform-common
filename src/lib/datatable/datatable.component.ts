@@ -8,6 +8,7 @@ import { CommonModule } from '@angular/common';
 import { NgxDatatableModule, DatatableComponent as NgxDatatableComponent } from '@swimlane/ngx-datatable';
 import { DatatableColumnDirective } from './datatable-column.directive';
 import { FormatterRegistry } from '../models/formatter.registry';
+import { LIST_NOT_LOADED } from '../store/state.types';
 
 @Component({
   selector: 'app-datatable',
@@ -52,6 +53,14 @@ export class AppDatatableComponent implements OnInit, AfterViewInit, OnDestroy {
   @Input() detailToggleColumn = true;
   /** Text shown when there are no rows. Callers can pass a friendlier, entity-specific line. */
   @Input() emptyMessage: string = 'No records found';
+
+  protected readonly failedMessage = 'Could not load. Try again.';
+
+  /** The list store marks a list that could not be loaded in its total. */
+  get failed(): boolean {
+    return this.count === LIST_NOT_LOADED && !this.rows?.length;
+  }
+
   /**
    * Horizontal scroll (ngx-datatable's `scrollbarH`). When a table's columns are wider
    * than its container, the body scrolls sideways (columns keep their widths) instead of
@@ -89,7 +98,7 @@ export class AppDatatableComponent implements OnInit, AfterViewInit, OnDestroy {
   /** The total ngx-datatable shows: `count` when it is a real number, else the rows on hand. */
   get footerCount(): number {
     const n = Number(this.count);
-    if (this.count !== null && this.count !== undefined && Number.isFinite(n)) return n;
+    if (this.count !== null && this.count !== undefined && n !== LIST_NOT_LOADED && Number.isFinite(n)) return n;
     return this.rows?.length ?? 0;
   }
 

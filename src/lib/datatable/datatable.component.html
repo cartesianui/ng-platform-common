@@ -6,7 +6,7 @@
   [columnMode]="columnMode"
   [scrollbarH]="horizontalScroll"
   [headerHeight]="headerHeight"
-  [footerHeight]="footerHeight"
+  [footerHeight]="failed ? 0 : footerHeight"
   [rowHeight]="rowHeight"
   [externalPaging]="externalPaging"
   [count]="footerCount"
@@ -18,7 +18,7 @@
   (page)="onPageInternal($event)"
   (sort)="onSortInternal($event)"
   [sortType]="sortType"
-  [messages]="{ emptyMessage: emptyMessage, totalMessage: 'total' }"
+  [messages]="{ emptyMessage: failed ? failedMessage : emptyMessage, totalMessage: 'total' }"
 >
   <!-- Row Detail (only when dtDetail is projected) -->
   <ngx-datatable-row-detail *ngIf="detailTemplate" [rowHeight]="detailRowHeight" (toggle)="onDetailToggleInternal($event)">
