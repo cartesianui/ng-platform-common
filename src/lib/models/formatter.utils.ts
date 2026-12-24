@@ -48,7 +48,6 @@ export function formatDate(
     }
   } catch (error) {
     console.error(`[formatter.formatDate] Error formatting date for target="${target}"`, {
-      value,
       valueType: typeof value,
       isDate: value instanceof Date,
       formatter,
@@ -411,7 +410,6 @@ export function formatValue(
     return value;
   } catch (error) {
     console.error(`[formatter.formatValue] Error formatting value for target="${target}", type="${type}"`, {
-      value,
       formatter,
       error
     });
