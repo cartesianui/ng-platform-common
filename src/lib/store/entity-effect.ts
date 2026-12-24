@@ -181,9 +181,9 @@ export abstract class EntityEffect<TModel, THttpServiceExtension extends IHttpSe
             return this.actions.updateSuccess({ entity: data });
           }),
           catchError((error) => {
-            const { message, errors } = extractErrorInfo(error);
+            const { message, errors, body } = extractErrorInfo(error);
             this.logError('update', { id, changes }, error);
-            return of(this.actions.updateFailure({ errors, message }));
+            return of(this.actions.updateFailure({ errors, message, body }));
           })
         )
       ),

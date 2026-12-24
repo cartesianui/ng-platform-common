@@ -46,7 +46,7 @@ export function entityFeature<T, TStateExtension extends Record<string, any> = {
     })),
     // `F61` — the body is KEPT rather than discarded. It was always dispatched and always dropped
     // here, which is why a component could learn that a create failed and never why. See
-    // `RequestState.body`. The other three failure reducers are unchanged on purpose.
+    // `RequestState.body`. `updateFailure` keeps it too; delete and get do not.
     on(actions.createFailure, (state, { body }) => ({
       ...state,
       create: { ...requestFailed, body }
@@ -63,9 +63,9 @@ export function entityFeature<T, TStateExtension extends Record<string, any> = {
         }
       )
     ),
-    on(actions.updateFailure, (state) => ({
+    on(actions.updateFailure, (state, { body }) => ({
       ...state,
-      update: { ...requestFailed }
+      update: { ...requestFailed, body }
     })),
 
     // -- selection

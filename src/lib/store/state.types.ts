@@ -35,9 +35,9 @@ export type RequestState = {
    * machine-readable `confirm` field naming what to resend. Without this the five payment create
    * screens cannot tell it from any other 409.
    *
-   * OPTIONAL, AND POPULATED BY THE CREATE PATH ONLY. `requestStarted` / `requestCompleted` /
+   * OPTIONAL, AND POPULATED BY THE CREATE AND UPDATE PATHS ONLY. `requestStarted` / `requestCompleted` /
    * `requestDefault` are unchanged, so every existing reader sees exactly what it saw before.
-   * `update`, `delete` and `get` take the identical one-line change the day something needs them;
+   * `delete` and `get` take the identical one-line change the day something needs them;
    * they are left alone deliberately rather than by oversight, because widening a contract used by
    * every form in admin, care and pos should happen where there is a caller, not on spec.
    *

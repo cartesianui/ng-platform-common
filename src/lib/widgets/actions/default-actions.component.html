@@ -75,7 +75,7 @@
         </button>
 
         <!-- Save Button -->
-        <button *ngIf="save.subscriberCount && !_hide?.save" [disabled]="_disabled?.save ?? false" class="btn btn-sm btn-primary" [ngClass]="getDisplayClasses()" (click)="onSave($event)">
+        <button *ngIf="save.subscriberCount && !_hide?.save" [disabled]="!!saveBlocked() || (_disabled?.save ?? false)" [attr.title]="saveBlocked()" [class.pe-auto]="!!saveBlocked()" class="btn btn-sm btn-primary" [ngClass]="getDisplayClasses()" (click)="onSave($event)">
           <i class="fa-solid fa-save" *ngIf="showIcon()"></i>
           <span *ngIf="showText()">Save</span>
         </button>
