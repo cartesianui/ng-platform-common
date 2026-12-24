@@ -122,6 +122,8 @@ Shared wrapper that replaces ~50 lines of repeated ngx-datatable boilerplate in 
 | `emptyMessage` | `string` | `'No records found'` | Text shown when there are no rows |
 | `detailTemplate` | `TemplateRef` | `null` | Template for expandable row detail |
 | `columnClass` | `((col) => string) \| null` | `null` | Extra class(es) for a data column, set on its header cell and every body cell of that column (ngx-datatable `headerClass` / `cellClass`). Gets the column object, e.g. to colour a group of columns |
+| `cards` | `DatatableCards \| null` | `null` | Opt-in. Below 576 px each row shows as a card with these fields (`title`, `status`, `name`, `amount`, `facts`: field descriptors, formatted like cells). From 576 px up the table is unchanged. Columns drawn by a `dtColumn` template are not carried over |
+| `currentPage` | `number` | — | With `cards`: the page the server answered with (`sb.x.pagination()?.currentPage`), for the cards' pager |
 
 ### Outputs
 

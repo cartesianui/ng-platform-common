@@ -1,0 +1,113 @@
+<!-- The table's own classes, so badges, muted text and the footer look as they do in the table. -->
+<div class="ngx-datatable material dt-light">
+  @if (rows?.length) {
+    <div class="d-flex align-items-center gap-2 px-3 py-2 border-bottom">
+      @if (selectable) {
+        <label class="d-flex align-items-center gap-2 py-1 me-auto">
+          <input type="checkbox" class="form-check-input m-0" [checked]="allSelected" (change)="toggleAll()" />
+          <span>Select all</span>
+        </label>
+      }
+      <select class="form-select form-select-sm w-auto ms-auto" aria-label="Sort this page by"
+              [(ngModel)]="sortKey" (ngModelChange)="onSort()">
+        <option value="">Sort this page</option>
+        @for (field of sortFields; track field.key) {
+          <option [value]="field.key">{{ field.label }}</option>
+        }
+      </select>
+      @if (sortKey) {
+        <button type="button" class="btn btn-sm btn-outline-secondary"
+                [attr.aria-label]="sortDescending ? 'Descending, switch to ascending' : 'Ascending, switch to descending'"
+                (click)="sortDescending = !sortDescending; onSort()">
+          <i class="fa-solid" aria-hidden="true" [ngClass]="sortDescending ? 'fa-arrow-down-wide-short' : 'fa-arrow-up-short-wide'"></i>
+        </button>
+      }
+    </div>
+  }
+
+  <div class="datatable-body">
+    <ul class="list-group list-group-flush" role="list">
+      @for (row of sortedRows; track row) {
+        <li class="list-group-item d-flex gap-2 px-3 py-2" [ngClass]="isSelected(row) ? 'bg-primary-subtle' : 'bg-transparent'">
+          @if (selectable) {
+            <label class="align-self-start py-2 lh-1">
+              <input type="checkbox" class="form-check-input m-0" [checked]="isSelected(row)" (change)="toggleSelected(row)" />
+              <span class="visually-hidden">Select {{ row.getValue(cards.title.key) }}</span>
+            </label>
+          }
+
+          <div class="flex-grow-1">
+            <div class="d-flex justify-content-between align-items-center gap-2">
+              <button type="button" class="btn btn-link px-0 py-1 text-start fw-semibold"
+                      (click)="editClick.emit(row)" [innerHTML]="row.dtFormatted(cards.title)"></button>
+              @if (cards.status; as field) {
+                <span class="text-end">
+                  <span class="visually-hidden">{{ field.label }}: </span><span [innerHTML]="row.dtFormatted(field)"></span>
+                </span>
+              }
+            </div>
+
+            <div class="d-flex justify-content-between gap-3">
+              @if (cards.name; as field) {
+                <span class="text-break">
+                  <span class="visually-hidden">{{ field.label }}: </span><span [innerHTML]="row.dtFormatted(field)"></span>
+                </span>
+              }
+              @if (cards.amount; as field) {
+                <span class="text-nowrap fw-semibold ms-auto">
+                  <span class="visually-hidden">{{ field.label }}: </span><span [innerHTML]="row.dtFormatted(field)"></span>
+                </span>
+              }
+            </div>
+
+            <div class="d-flex justify-content-between align-items-center gap-2">
+              <span class="small text-body-secondary">
+                @for (field of cards.facts; track field.key; let first = $first) {
+                  @if (!first) { <span aria-hidden="true"> · </span> }
+                  <span class="visually-hidden">{{ field.label }}: </span><span [innerHTML]="row.dtFormatted(field)"></span>
+                }
+              </span>
+              @if (detailTemplate && detailToggle) {
+                <button type="button" class="btn btn-sm btn-link ps-3 pe-0 py-1" [attr.aria-expanded]="isExpanded(row)"
+                        [attr.aria-label]="'Details of ' + row.getValue(cards.title.key)" (click)="toggleExpandRow(row)">
+                  <i class="fa" aria-hidden="true" [ngClass]="isExpanded(row) ? 'fa-chevron-down' : 'fa-chevron-right'"></i>
+                </button>
+              }
+            </div>
+          </div>
+        </li>
+        @if (detailTemplate && isExpanded(row)) {
+          <li class="list-group-item bg-transparent p-2">
+            <ng-container *ngTemplateOutlet="detailTemplate; context: { $implicit: row, row: row, expanded: true }"></ng-container>
+          </li>
+        }
+      }
+    </ul>
+    @if (!rows?.length) {
+      <div class="empty-row" role="status">{{ unanswered ? '' : emptyMessage }}</div>
+    }
+  </div>
+
+  @if (!unanswered) {
+    <!-- Left-aligned: the round assistant button sits at the bottom right. -->
+    <div class="datatable-footer d-flex flex-column align-items-start gap-2 px-3 py-2">
+      <span>
+        @if (selectable) { <ng-container>{{ selected?.length ?? 0 }} selected / </ng-container> }
+        {{ total }} total
+      </span>
+      @if (pages > 1) {
+        <nav class="d-flex align-items-center gap-2" aria-label="Pages">
+          <button type="button" class="btn btn-sm btn-outline-secondary" aria-label="Previous page"
+                  [disabled]="offset <= 0" (click)="pageChange.emit({ offset: offset - 1 })">
+            <i class="fa-solid fa-chevron-left" aria-hidden="true"></i>
+          </button>
+          <span>Page {{ offset + 1 }} of {{ pages }}</span>
+          <button type="button" class="btn btn-sm btn-outline-secondary" aria-label="Next page"
+                  [disabled]="offset + 1 >= pages" (click)="pageChange.emit({ offset: offset + 1 })">
+            <i class="fa-solid fa-chevron-right" aria-hidden="true"></i>
+          </button>
+        </nav>
+      }
+    </div>
+  }
+</div>

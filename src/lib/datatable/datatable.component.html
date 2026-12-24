@@ -1,3 +1,21 @@
+@if (showCards) {
+<app-datatable-cards
+  [cards]="cards"
+  [rows]="rows"
+  [count]="count"
+  [offset]="cardsOffset"
+  [limit]="limit"
+  [selected]="selected"
+  [selectable]="showCheckboxColumn"
+  [emptyMessage]="emptyMessage"
+  [detailTemplate]="detailTemplate"
+  [detailToggle]="detailToggleColumn"
+  (selectChange)="onSelectInternal($event)"
+  (pageChange)="onPageInternal($event)"
+  (sortChange)="onSortInternal($event)"
+  (editClick)="onEditInternal($event)"
+></app-datatable-cards>
+} @else {
 <ngx-datatable
   #dtTable
   [class]="tableClass"
@@ -10,7 +28,8 @@
   [rowHeight]="rowHeight"
   [externalPaging]="externalPaging"
   [count]="footerCount"
-  [offset]="offset"
+  [offset]="cardsShown ? cardsOffset : offset"
+  [virtualization]="!cardsShown"
   [limit]="limit"
   [selected]="selected"
   [selectionType]="selectionType"
@@ -117,3 +136,4 @@
     </ng-template>
   </ngx-datatable-column>
 </ngx-datatable>
+}
