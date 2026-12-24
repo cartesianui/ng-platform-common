@@ -2,11 +2,12 @@ import {
   Component, Input, Output, EventEmitter,
   ContentChildren, ViewChild, QueryList,
   ChangeDetectionStrategy, TemplateRef,
-  AfterViewInit, OnDestroy, OnInit, ElementRef, NgZone, inject
+  AfterViewInit, OnDestroy, OnInit, ElementRef, NgZone, ChangeDetectorRef, inject
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { NgxDatatableModule, DatatableComponent as NgxDatatableComponent } from '@swimlane/ngx-datatable';
 import { DatatableColumnDirective } from './datatable-column.directive';
+import { DatatableCards, DatatableCardsComponent } from './datatable-cards.component';
 import { FormatterRegistry } from '../models/formatter.registry';
 
 @Component({
@@ -14,12 +15,13 @@ import { FormatterRegistry } from '../models/formatter.registry';
   templateUrl: 'datatable.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
   standalone: true,
-  imports: [CommonModule, NgxDatatableModule]
+  imports: [CommonModule, NgxDatatableModule, DatatableCardsComponent]
 })
 export class AppDatatableComponent implements OnInit, AfterViewInit, OnDestroy {
 
   private readonly host = inject(ElementRef<HTMLElement>);
   private readonly zone = inject(NgZone);
+  private readonly cdr = inject(ChangeDetectorRef);
   private resizeObserver?: ResizeObserver;
   private resizeTimer?: ReturnType<typeof setTimeout>;
   private lastWidth = 0;
@@ -68,6 +70,14 @@ export class AppDatatableComponent implements OnInit, AfterViewInit, OnDestroy {
    */
   @Input() columnClass: ((col: any) => string) | null = null;
 
+  /**
+   * Opt-in: below 576 px each row shows as a card with these fields, instead of a table that scrolls sideways.
+   * Unset, or from 576 px up, the table is as it always was. Columns drawn by a `dtColumn` template are not carried over.
+   */
+  @Input() cards: DatatableCards | null = null;
+  /** The page the server answered with (1-based), for the cards' pager. Only read when `cards` is set. */
+  @Input() currentPage: number | null | undefined;
+
   // === Outputs ===
   @Output() selectChange = new EventEmitter<any>();
   @Output() pageChange = new EventEmitter<any>();
@@ -109,6 +119,34 @@ export class AppDatatableComponent implements OnInit, AfterViewInit, OnDestroy {
 
   ngOnInit(): void {
     this.embedded = this.isEmbedded();
+    if (this.cards) this.watchPhoneWidth();
+  }
+
+  // === Cards on a phone ===
+
+  /** Bootstrap's `sm` breakpoint. */
+  private readonly phoneWidth = window.matchMedia('(max-width: 575.98px)');
+  protected showCards = false;
+  /**
+   * The cards were on screen once, so a table that follows (phone turned sideways) must open on their page.
+   * Its `virtualization` is off then: with it on, a new ngx-datatable announces page 1 and the list reloads.
+   * Without `scrollbarV` it does nothing else.
+   */
+  protected cardsShown = false;
+
+  protected get cardsOffset(): number {
+    return this.currentPage ? this.currentPage - 1 : this.offset;
+  }
+
+  private readonly onPhoneWidth = (): void => {
+    this.showCards = this.phoneWidth.matches;
+    this.cardsShown ||= this.showCards;
+    this.cdr.markForCheck();
+  };
+
+  private watchPhoneWidth(): void {
+    this.onPhoneWidth();
+    this.phoneWidth.addEventListener('change', this.onPhoneWidth);
   }
 
   private isEmbedded(): boolean {
@@ -118,6 +156,7 @@ export class AppDatatableComponent implements OnInit, AfterViewInit, OnDestroy {
 
   // === NgxDatatable Reference ===
   @ViewChild('dtTable') table: NgxDatatableComponent;
+  @ViewChild(DatatableCardsComponent) private cardList?: DatatableCardsComponent;
 
   // === Width changes ===
   // ngx-datatable sizes its columns once; a window resize or a sidebar
@@ -145,6 +184,7 @@ export class AppDatatableComponent implements OnInit, AfterViewInit, OnDestroy {
 
   ngOnDestroy(): void {
     this.resizeObserver?.disconnect();
+    this.phoneWidth.removeEventListener('change', this.onPhoneWidth);
     clearTimeout(this.resizeTimer);
   }
 
@@ -218,6 +258,7 @@ export class AppDatatableComponent implements OnInit, AfterViewInit, OnDestroy {
   // === Public Methods ===
 
   toggleExpandRow(row: any): void {
+    this.cardList?.toggleExpandRow(row);
     this.table?.rowDetail?.toggleExpandRow(row);
   }
 
