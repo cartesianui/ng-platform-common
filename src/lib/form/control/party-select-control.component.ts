@@ -17,6 +17,7 @@ import { HttpClient } from '@angular/common/http';
 import { TypeaheadMatch, TypeaheadModule } from 'ngx-bootstrap/typeahead';
 import { Observable, Observer, Subscription, asapScheduler, catchError, forkJoin, map, observeOn, of, switchMap } from 'rxjs';
 import { AppConfig, ObjectUtils, RequestCriteria, unwrapFractalData } from '@cartesianui/platform-core';
+import { FixedPopupPositionDirective } from '../../directives';
 import { PickListRequest } from './pick-list/pick-list.types';
 import { pickListDefinition } from './pick-list/pick-list.registry';
 import { PickListButtonComponent } from './pick-list/pick-list-button.component';
@@ -64,7 +65,7 @@ interface PartyOption extends PartySelection {
 @Component({
   selector: 'party-select-control',
   standalone: true,
-  imports: [CommonModule, ReactiveFormsModule, TypeaheadModule, OpenOnClickDirective, PickListButtonComponent],
+  imports: [CommonModule, ReactiveFormsModule, TypeaheadModule, FixedPopupPositionDirective, OpenOnClickDirective, PickListButtonComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="party-select-control">

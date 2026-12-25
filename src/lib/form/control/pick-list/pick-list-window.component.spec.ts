@@ -550,6 +550,33 @@ describe('opening the dropdown by a click', () => {
     expect(host.control.value).toBe('id-1');
   });
 
+  it('draws the rows as soon as they are there, without waiting for a check from elsewhere', async () => {
+    await create();
+    await click();
+    requests()[0].flush(page([row(1), row(2)]));
+    for (let i = 0; i < 20; i++) await Promise.resolve();
+    expect(list().length).toBe(2);
+  });
+
+  it('keeps a long list on the screen, and the active row in view', async () => {
+    await create();
+    await click();
+    requests()[0].flush(page(Array.from({ length: 20 }, (_, i) => row(i + 1))));
+    await settle();
+    const popup = fixture.nativeElement.querySelector('typeahead-container') as HTMLElement;
+    const box = popup.getBoundingClientRect();
+    expect(box.height).toBeLessThanOrEqual(320);
+    expect(box.top).toBeGreaterThanOrEqual(0);
+    expect(box.bottom).toBeLessThanOrEqual(window.innerHeight);
+    expect(popup.scrollHeight).toBeGreaterThan(popup.clientHeight);
+    for (let i = 0; i < 20; i++) press('ArrowDown');
+    const active = popup.querySelector('.dropdown-item.active') as HTMLElement;
+    expect(active.textContent!.trim()).toBe('Product 20');
+    expect(active.getBoundingClientRect().bottom).toBeLessThanOrEqual(box.bottom + 1);
+    press('ArrowDown');
+    expect(popup.scrollTop).toBeLessThan(10);
+  });
+
   it('closes on Escape without the form around it hearing it', async () => {
     await create();
     await click();
