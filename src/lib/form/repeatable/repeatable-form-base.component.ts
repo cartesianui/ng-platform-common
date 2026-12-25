@@ -164,7 +164,8 @@ export abstract class RepeatableFormBaseComponent<TEntity extends IHasForm<TEnti
    */
   protected markRowValidity(entity: TEntity): TEntity {
     Object.defineProperty(entity, ROW_VALID_KEY, {
-      value: this.formGroup?.valid ?? false,
+      // A row whose controls are all locked is never `valid`, and there is nothing in it to complete.
+      value: this.formGroup ? this.formGroup.valid || this.formGroup.disabled : false,
       enumerable: false,
       configurable: true,
       writable: true,
