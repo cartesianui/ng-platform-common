@@ -214,7 +214,7 @@ export function openPickList(injector: Injector, request: PickListRequest): BsMo
                 <b
                   >{{ row.label }}
                   @if (row.added) {
-                    <span class="pl-tag">Added</span>
+                    <span class="pl-tag">{{ request.chosenTag ?? 'Added' }}</span>
                   }
                 </b>
                 @if (row.under) {
@@ -300,7 +300,7 @@ export function openPickList(injector: Injector, request: PickListRequest): BsMo
       @if (request.multi) {
         <button type="button" class="pl-btn-plain" (click)="close()">Cancel</button>
         <button type="button" class="pl-btn-plain pl-btn-plain--primary" [disabled]="!picks().size" (click)="addSelected()">
-          Add selected{{ picks().size ? ' (' + picks().size + ')' : '' }}
+          {{ request.confirmText?.(picks().size) ?? 'Add selected' + (picks().size ? ' (' + picks().size + ')' : '') }}
         </button>
       }
     </footer>
@@ -833,7 +833,7 @@ export class PickListWindowComponent implements OnInit {
   ngOnInit(): void {
     const { definition, multi, current, optionField } = this.request;
     this.plural = definition.plural ?? 'options';
-    this.title = multi ? `Add ${this.plural}` : `Select ${definition.singular ?? 'an option'}`;
+    this.title = this.request.title ?? (multi ? `Add ${this.plural}` : `Select ${definition.singular ?? 'an option'}`);
     this.columns = (definition.columns ?? []).filter((c) => !c.underName);
     this.underColumns = (definition.columns ?? []).filter((c) => c.underName);
     // A filter on a column the form fixes would replace the form's own limit (one clause per column).

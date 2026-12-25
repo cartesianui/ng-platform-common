@@ -56,4 +56,20 @@ export interface PickListRequest {
   /** Take the picked rows, in the shape the dropdown delivers. */
   pick: (items: any[]) => void;
   clear: () => void;
+  /** Heading, instead of the one made from the list's name. */
+  title?: string;
+  /** Tag on a `chosen` row, which cannot be ticked. Default `Added`. */
+  chosenTag?: string;
+  /** Text of the confirm button for the number of ticked rows. Default `Add selected (3)`. */
+  confirmText?: (count: number) => string;
+}
+
+/** The list a caller without a select box offers, in the terms of the box it stands for (see `openPickSeveral`). */
+export interface PickSeveralList {
+  /** List URL with its flags, as on the box. */
+  url: string;
+  include?: string[] | null;
+  lookupFields?: string[] | null;
+  /** What the rows are added to, in the window's own words: `order`, `invoice`. */
+  document: string;
 }
