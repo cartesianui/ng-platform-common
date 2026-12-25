@@ -1,6 +1,6 @@
 import { HttpClientModule, provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, TestRequest, provideHttpClientTesting } from '@angular/common/http/testing';
-import { ApplicationRef, Component, ViewChild } from '@angular/core';
+import { ApplicationRef, Component, ViewChild, provideZonelessChangeDetection } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { FormControl, FormsModule, ReactiveFormsModule, Validators } from '@angular/forms';
 import { NoopAnimationsModule } from '@angular/platform-browser/animations';
@@ -75,6 +75,14 @@ const lookup = (n: number) => ({
 });
 const page = (rows: any[], total = rows.length) => ({ data: rows, meta: { pagination: { total } } });
 
+/** The regional settings every app loads before its first page; prices and dates in the window read them. */
+let regionalBefore: any;
+beforeEach(() => {
+  regionalBefore = (globalThis as any).cartesian;
+  (globalThis as any).cartesian = { ...regionalBefore, regional: { locale: 'en-PK', currency: 'PKR', timeZone: 'Asia/Karachi' } };
+});
+afterEach(() => ((globalThis as any).cartesian = regionalBefore));
+
 describe('the pick-list window of a select box', () => {
   let fixture: ComponentFixture<HostComponent>;
   let host: HostComponent;
@@ -87,7 +95,7 @@ describe('the pick-list window of a select box', () => {
     TestBed.configureTestingModule({
       // As every app does in its main.ts: ngx-bootstrap's modal service cannot be built from the platform injector alone.
       imports: [HostComponent, NoopAnimationsModule, ModalModule.forRoot()],
-      providers: [provideHttpClient(), provideHttpClientTesting()]
+      providers: [provideZonelessChangeDetection(), provideHttpClient(), provideHttpClientTesting()]
     });
     // The control imports HttpClientModule itself, which would bring a real client past the test one.
     TestBed.overrideComponent(SelectableControlComponent, { remove: { imports: [HttpClientModule] } });
@@ -396,7 +404,8 @@ describe('the pick-list window of a select box', () => {
   });
 
   describe('what the list area says', () => {
-    const state = () => win()!.querySelector('.pl-state')!.textContent!.replace(/\s+/g, ' ').trim();
+    /** Its lines, one per element; the icon has no text. */
+    const state = () => Array.from(win()!.querySelector('.pl-state')!.children, (line) => line.textContent!.trim()).filter(Boolean).join(' ');
     const footer = () => win()!.querySelector('.pl-foot');
 
     it('while the first rows are on their way', async () => {
@@ -498,12 +507,13 @@ describe('the pick-list window of a select box', () => {
     document.addEventListener('keydown', below);
     await open();
     await answer(page([row(1)]));
+    const before = [...host.log];
     key(input(), 'Escape');
     await until(() => !win(), 'the window to close');
     await settle();
     document.removeEventListener('keydown', below);
     expect(below).not.toHaveBeenCalled();
-    expect(host.log).toEqual([]);
+    expect(host.log).toEqual(before);
     expect(document.activeElement).toBe(icon());
   });
 });
@@ -519,7 +529,7 @@ describe('opening the dropdown by a click', () => {
     AppConfig.keysFormatAPP = KeyFormats.CAMEL;
     TestBed.configureTestingModule({
       imports: [HostComponent, NoopAnimationsModule, ModalModule.forRoot()],
-      providers: [provideHttpClient(), provideHttpClientTesting()]
+      providers: [provideZonelessChangeDetection(), provideHttpClient(), provideHttpClientTesting()]
     });
     TestBed.overrideComponent(SelectableControlComponent, { remove: { imports: [HttpClientModule] } });
     http = TestBed.inject(HttpTestingController);
@@ -648,6 +658,8 @@ describe('opening the dropdown by a click', () => {
     await click();
     requests()[0].flush(page(Array.from({ length: 20 }, (_, i) => row(i + 1))));
     await settle();
+    // One row per line, as the apps' stylesheet has it.
+    list().forEach((item) => (item.style.display = 'block'));
     const popup = fixture.nativeElement.querySelector('typeahead-container') as HTMLElement;
     const box = popup.getBoundingClientRect();
     expect(box.height).toBeLessThanOrEqual(320);

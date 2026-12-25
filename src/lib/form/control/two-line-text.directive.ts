@@ -78,6 +78,8 @@ export class TwoLineTextDirective implements OnDestroy {
   }
 
   private remove(): void {
+    // Destroying a component that was placed by hand leaves its element on the page.
+    this.line?.location.nativeElement.remove();
     this.line?.destroy();
     this.line = undefined;
   }
