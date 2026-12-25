@@ -930,7 +930,14 @@ export class SelectableControlComponent<T = any> implements OnDestroy, AfterView
 
   private isRequired(): boolean {
     const control = this.ngControl?.control;
-    return !!control && (control.hasValidator(Validators.required) || !!control.validator?.(new FormControl(null))?.['required']);
+    if (!control) return false;
+    if (control.hasValidator(Validators.required)) return true;
+    try {
+      // The `required` attribute and composed validators cannot be recognised by reference; ask them.
+      return !!control.validator?.(new FormControl(null))?.['required'];
+    } catch {
+      return false; // a validator that needs its form around it
+    }
   }
 
   /** Rows picked in the window end where a dropdown pick ends: the text, then `setValue`. */

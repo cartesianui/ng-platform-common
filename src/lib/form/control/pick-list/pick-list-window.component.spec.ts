@@ -1,0 +1,396 @@
+import { HttpClientModule, provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, TestRequest, provideHttpClientTesting } from '@angular/common/http/testing';
+import { ApplicationRef, Component, ViewChild } from '@angular/core';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { FormControl, FormsModule, ReactiveFormsModule, Validators } from '@angular/forms';
+import { NoopAnimationsModule } from '@angular/platform-browser/animations';
+import { AppConfig, KeyFormats } from '@cartesianui/platform-core';
+import { SelectableControlComponent } from '../selectable-control.component';
+import { asLookupRow } from './pick-list.rows';
+
+@Component({
+  standalone: true,
+  imports: [ReactiveFormsModule, FormsModule, SelectableControlComponent],
+  template: `<selectable-control
+    [url]="url"
+    [options]="options"
+    [multi]="multi"
+    [readonly]="readonly"
+    [browse]="browse"
+    [include]="include"
+    [lookupFields]="lookupFields"
+    [searchFields]="searchFields"
+    [searchParams]="searchParams"
+    [ignoreOptions]="ignoreOptions"
+    [formControl]="control"
+    (valueChange)="log.push(['value', $event])"
+    (entityChange)="log.push(['entity', $event])"
+  ></selectable-control>`
+})
+class HostComponent {
+  @ViewChild(SelectableControlComponent) box!: SelectableControlComponent<any>;
+  url: string | null = '/product-skus?active_products_only=1';
+  options: any[] | null = null;
+  multi = false;
+  readonly = false;
+  browse = true;
+  include: string[] | null = ['price', 'stock'];
+  lookupFields: string[] | null = ['price', 'stock', 'taxRate'];
+  searchFields: string[] | null = null;
+  searchParams: Record<string, any> | null = null;
+  ignoreOptions: any[] = [];
+  control = new FormControl<any>(null);
+  log: [string, any][] = [];
+}
+
+/** A row of the normal product listing, as the API sends it. */
+const row = (n: number) => ({
+  id: `id-${n}`,
+  name: `Product ${n}`,
+  barcode: `BC-${n}`,
+  tax_rate: 17,
+  company_name: 'Sample Maker',
+  price: { data: { id: `price-${n}`, price: 10 * n } },
+  stock: { data: { total_quantity: n } },
+  product: { data: { id: `p-${n}`, category: { data: { id: 'c-1', name: 'Sample category' } } } }
+});
+/** The same record from `output=lookup`, after the box has converted its keys. */
+const lookup = (n: number) => ({
+  id: `id-${n}`,
+  name: `Product ${n}`,
+  price: { id: `price-${n}`, price: 10 * n },
+  stock: { totalQuantity: n },
+  taxRate: 17
+});
+const page = (rows: any[], total = rows.length) => ({ data: rows, meta: { pagination: { total } } });
+
+describe('the pick-list window of a select box', () => {
+  let fixture: ComponentFixture<HostComponent>;
+  let host: HostComponent;
+  let http: HttpTestingController;
+  const formats = { api: AppConfig.keysFormatAPI, app: AppConfig.keysFormatAPP };
+
+  beforeEach(() => {
+    AppConfig.keysFormatAPI = KeyFormats.SNAKE;
+    AppConfig.keysFormatAPP = KeyFormats.CAMEL;
+    TestBed.configureTestingModule({
+      imports: [HostComponent, NoopAnimationsModule],
+      providers: [provideHttpClient(), provideHttpClientTesting()]
+    });
+    // The control imports HttpClientModule itself, which would bring a real client past the test one.
+    TestBed.overrideComponent(SelectableControlComponent, { remove: { imports: [HttpClientModule] } });
+    http = TestBed.inject(HttpTestingController);
+  });
+
+  afterEach(async () => {
+    fixture?.destroy();
+    await until(() => !win(), 'the window to go with its box');
+    AppConfig.keysFormatAPI = formats.api;
+    AppConfig.keysFormatAPP = formats.app;
+  });
+
+  const pause = (ms = 0) => new Promise((done) => setTimeout(done, ms));
+  async function until(ready: () => unknown, what: string): Promise<void> {
+    for (let i = 0; i < 200; i++) {
+      if (ready()) return;
+      await pause(10);
+    }
+    throw new Error(`Waited in vain for ${what}`);
+  }
+  const win = () => document.querySelector<HTMLElement>('pick-list-window');
+  const icon = () => fixture.nativeElement.querySelector('.browse-btn') as HTMLButtonElement | null;
+  const input = () => win()!.querySelector<HTMLInputElement>('[role=combobox]')!;
+  const options = () => Array.from(win()!.querySelectorAll<HTMLElement>('[role=option]'));
+  const button = (text: string) => Array.from(win()!.querySelectorAll('button')).find((b) => (b.getAttribute('aria-label') ?? b.textContent!).trim().startsWith(text))!;
+  const key = (target: Element, name: string) => target.dispatchEvent(new KeyboardEvent('keydown', { key: name, bubbles: true, cancelable: true }));
+
+  async function create(setup: Partial<HostComponent> = {}): Promise<void> {
+    fixture = TestBed.createComponent(HostComponent);
+    host = fixture.componentInstance;
+    Object.assign(host, setup);
+    fixture.detectChanges();
+    await pause(5);
+    fixture.detectChanges();
+  }
+
+  async function nextRequest(): Promise<TestRequest> {
+    let found: TestRequest[] = [];
+    await until(() => (found = http.match((r) => !r.url.includes('/id-'))).length, 'a list request');
+    expect(found.length).toBe(1);
+    return found[0];
+  }
+
+  async function settle(): Promise<void> {
+    await pause(5);
+    fixture.detectChanges();
+    TestBed.inject(ApplicationRef).tick();
+    await pause(5);
+  }
+
+  async function answer(body: any): Promise<TestRequest> {
+    const request = await nextRequest();
+    request.flush(body);
+    await settle();
+    return request;
+  }
+
+  async function open(): Promise<void> {
+    icon()!.click();
+    await until(win, 'the window');
+  }
+
+  async function search(text: string): Promise<void> {
+    input().value = text;
+    input().dispatchEvent(new Event('input', { bubbles: true }));
+    await settle();
+  }
+
+  describe('the icon', () => {
+    it('is there for a box fed by the API, with a name', async () => {
+      await create();
+      expect(icon()!.getAttribute('aria-label')).toBe('Browse products');
+    });
+
+    it('is not there for a fixed list, a read-only box, or when turned off', async () => {
+      await create({ url: null, options: [{ id: 1, name: 'One' }] });
+      expect(icon()).toBeNull();
+      fixture.destroy();
+      await create({ readonly: true });
+      expect(icon()).toBeNull();
+      fixture.destroy();
+      await create({ browse: false });
+      expect(icon()).toBeNull();
+    });
+
+    it('is disabled with the box', async () => {
+      const control = new FormControl<any>(null);
+      control.disable();
+      await create({ control });
+      fixture.detectChanges();
+      expect(icon()!.disabled).toBeTrue();
+    });
+
+    it('does not take the focus from the input on press', async () => {
+      await create();
+      const press = new MouseEvent('mousedown', { bubbles: true, cancelable: true });
+      icon()!.dispatchEvent(press);
+      expect(press.defaultPrevented).toBeTrue();
+    });
+  });
+
+  it('asks for what the box asks for, as one page of the list', async () => {
+    await create({ searchParams: { companyName: 'Sample Maker' } });
+    await open();
+    await answer(page([row(1)]));
+    await search('prod');
+    const { request } = await answer(page([row(1)]));
+
+    const box = (host.box as any).buildPickerCriteria('prod').pairs();
+    for (const name of ['search', 'searchFields', 'searchJoin']) expect(request.params.get(name)).toBe(String(box[name]));
+    expect(request.url).toContain('/product-skus?active_products_only=1');
+    expect(request.params.has('output')).toBeFalse();
+    expect(request.params.has('filter')).toBeFalse();
+    expect(request.params.get('limit')).toBe('25');
+    expect(request.params.get('page')).toBe('1');
+    expect(request.params.get('include')).toBe('price,stock,product.category');
+  });
+
+  it('leaves out ignored options, and offers no filter that could undo or widen the form’s own limits', async () => {
+    await create({ ignoreOptions: [{ id: 'id-1' }], searchParams: { 'product.categoryId': 'c-1' } });
+    await open();
+    await answer(page([row(1), row(2)]));
+    expect(options().map((o) => o.querySelector('b')!.textContent!.trim())).toEqual(['Product 2']);
+    button('Filters').click();
+    await settle();
+    expect(Array.from(win()!.querySelectorAll('.pl-filter > span')).map((s) => s.textContent)).toEqual(['Barcode']);
+    fixture.destroy();
+    await until(() => !win(), 'the window to go');
+
+    await create({ searchFields: ['name', 'barcode'] });
+    await open();
+    await answer(page([row(1)]));
+    expect(button('Filters')).toBeUndefined();
+  });
+
+  it('narrows by a filter', async () => {
+    await create();
+    await open();
+    await answer(page([row(1)]));
+    button('Filters').click();
+    await settle();
+    const barcode = win()!.querySelector<HTMLInputElement>('.pl-filter > input')!;
+    barcode.value = 'BC';
+    barcode.dispatchEvent(new Event('input', { bubbles: true }));
+    const { request } = await answer(page([row(1)]));
+    expect(request.params.get('search')).toBe('barcode:BC');
+    expect(request.params.get('searchFields')).toBe('barcode:like');
+  });
+
+  it('gives the form exactly what a dropdown pick gives', async () => {
+    // The dropdown: ngx-bootstrap writes the label, then reports the item.
+    await create();
+    host.box.items.set([lookup(2)]);
+    host.box.searchControl.setValue('Product 2');
+    host.box.onSelect(lookup(2));
+    await settle();
+    const dropdown = { log: host.log, value: host.control.value, dirty: host.control.dirty, text: host.box.searchControl.value };
+    expect(dropdown.log.length).toBeGreaterThan(0);
+    fixture.destroy();
+
+    await create();
+    await open();
+    await answer(page([row(1), row(2)]));
+    options()[1].click();
+    await until(() => !win(), 'the window to close');
+    await settle();
+    expect({ log: host.log, value: host.control.value, dirty: host.control.dirty, text: host.box.searchControl.value }).toEqual(dropdown);
+    expect(document.activeElement).toBe(icon());
+  });
+
+  it('picks with the arrow keys and Enter from the search box', async () => {
+    await create();
+    await open();
+    await answer(page([row(1), row(2)]));
+    key(input(), 'ArrowDown');
+    key(input(), 'ArrowDown');
+    await settle();
+    expect(input().getAttribute('aria-activedescendant')).toBe(options()[1].id);
+    key(input(), 'Enter');
+    await until(() => !win(), 'the window to close');
+    await settle();
+    expect(host.control.value).toBe('id-2');
+  });
+
+  it('shows the current value, and clears it unless the field is required', async () => {
+    await create();
+    host.box.items.set([lookup(1)]);
+    host.box.onSelect(lookup(1));
+    await settle();
+    await open();
+    await answer(page([row(1), row(2)]));
+    expect(options().map((o) => o.getAttribute('aria-selected'))).toEqual(['true', 'false']);
+    expect(win()!.querySelector('.pl-current')!.textContent).toContain('Product 1');
+    button('Clear').click();
+    await settle();
+    expect(host.control.value).toBeNull();
+    fixture.destroy();
+    await until(() => !win(), 'the window to go');
+
+    await create({ control: new FormControl<any>(null, Validators.required) });
+    host.box.items.set([lookup(1)]);
+    host.box.onSelect(lookup(1));
+    await settle();
+    await open();
+    await answer(page([row(1)]));
+    expect(button('Clear')).toBeUndefined();
+  });
+
+  it('keeps ticks across pages and searches, and adds them once to what the box holds', async () => {
+    await create({ multi: true });
+    host.box.items.set([lookup(1)]);
+    host.box.onSelect(lookup(1));
+    await settle();
+    host.log = [];
+
+    await open();
+    await answer(page([row(1), row(2)], 30));
+    expect(options()[0].getAttribute('aria-disabled')).toBe('true');
+    options()[0].click();
+    options()[1].click();
+    await settle();
+
+    button('Next page').click();
+    const second = await answer(page([row(26)], 30));
+    expect(second.request.params.get('page')).toBe('2');
+    options()[0].click();
+    await settle();
+
+    await search('Product 2');
+    const found = await answer(page([row(2), row(3)]));
+    expect(found.request.params.get('page')).toBe('1');
+    expect(options().map((o) => o.getAttribute('aria-selected'))).toEqual(['true', 'false']);
+    options()[1].click();
+    await settle();
+
+    expect(button('Add selected').textContent!.trim()).toBe('Add selected (3)');
+    button('Add selected').click();
+    await until(() => !win(), 'the window to close');
+    await settle();
+    const keys = ['id-1', 'id-2', 'id-26', 'id-3'];
+    expect(host.control.value).toEqual(keys);
+    expect(host.log).toEqual([
+      ['value', keys],
+      ['entity', [lookup(1), lookup(2), lookup(26), lookup(3)]]
+    ]);
+  });
+
+  it('says that a load failed, and tries again', async () => {
+    await create();
+    await open();
+    (await nextRequest()).flush({ message: 'boom' }, { status: 500, statusText: 'Server Error' });
+    await settle();
+    expect(win()!.querySelector('[role=alert]')!.textContent).toContain("Couldn't load products");
+    expect(win()!.textContent).not.toContain('boom');
+    button('Try again').click();
+    await answer(page([row(1)]));
+    expect(options().length).toBe(1);
+    expect(win()!.querySelector('[role=alert]')).toBeNull();
+
+    // With rows on screen a failed refresh keeps them.
+    await search('x');
+    (await nextRequest()).error(new ProgressEvent('error'));
+    await settle();
+    expect(win()!.querySelector('[role=alert]')!.textContent).toContain('Showing the last results');
+    expect(options().length).toBe(1);
+  });
+
+  it('says that the list is refused, not that it is empty', async () => {
+    await create();
+    await open();
+    (await nextRequest()).flush({}, { status: 403, statusText: 'Forbidden' });
+    await settle();
+    expect(win()!.querySelector('[role=alert]')!.textContent).toContain("You don't have access to the list of products");
+    expect(button('Try again')).toBeDefined();
+  });
+
+  it('closes on Escape without the window below hearing it', async () => {
+    await create();
+    const below = jasmine.createSpy('an offcanvas listening on the document');
+    document.addEventListener('keydown', below);
+    await open();
+    await answer(page([row(1)]));
+    key(input(), 'Escape');
+    await until(() => !win(), 'the window to close');
+    await settle();
+    document.removeEventListener('keydown', below);
+    expect(below).not.toHaveBeenCalled();
+    expect(host.log).toEqual([]);
+    expect(document.activeElement).toBe(icon());
+  });
+});
+
+describe('asLookupRow', () => {
+  beforeEach(() => {
+    AppConfig.keysFormatAPI = KeyFormats.SNAKE;
+    AppConfig.keysFormatAPP = KeyFormats.CAMEL;
+  });
+  const extra = ['price', 'stock', 'product.category'];
+
+  it('keeps the asked columns, with null for what is absent', () => {
+    expect(asLookupRow(row(1), ['id', 'name', 'displayName'], [], extra)).toEqual({ id: 'id-1', name: 'Product 1', displayName: null });
+  });
+
+  it('gives null for a relation only the window loaded, as a lookup would', () => {
+    expect(asLookupRow(row(1), ['id', 'price'], [], extra)).toEqual({ id: 'id-1', price: null });
+  });
+
+  it('drops a nested relation the box did not ask for', () => {
+    expect(asLookupRow(row(1), ['product'], ['product'], extra)).toEqual({ product: { id: 'p-1' } });
+  });
+
+  it('keeps a nested relation the box did ask for, in its envelope', () => {
+    expect(asLookupRow(row(1), ['product'], ['product.category'], extra)).toEqual({
+      product: { id: 'p-1', category: { data: { id: 'c-1', name: 'Sample category' } } }
+    });
+  });
+});
