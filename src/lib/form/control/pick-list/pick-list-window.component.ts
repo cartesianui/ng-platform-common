@@ -712,6 +712,7 @@ export function openPickList(injector: Injector, request: PickListRequest): BsMo
 
       .pl-tray {
         display: flex;
+        flex: none; /* it scrolls inside itself, so the column would otherwise squeeze it below one row */
         flex-wrap: wrap;
         align-items: center;
         gap: 6px;
