@@ -1,8 +1,10 @@
-import { Component, EventEmitter, Output, ChangeDetectionStrategy, input, Signal, computed, effect, Inject, Optional } from '@angular/core';
+import { Component, EventEmitter, Output, ChangeDetectionStrategy, input, Signal, computed, effect, Inject, Optional, afterNextRender, viewChild } from '@angular/core';
 import { FormGroup } from '@angular/forms';
 import { FormBaseComponent } from '../form-base.component';
 import { IHasForm } from '../../base.types';
 import { EntityStatic, ENTITY_CONSTRUCTOR } from '../../base.types';
+import type { SelectableControlComponent } from '../control/selectable-control.component';
+import { pickOf } from './picked-rows';
 import { ROW_INDEX_KEY, ROW_VALID_KEY } from '../validation/validation.types';
 
 @Component({
@@ -28,6 +30,12 @@ export abstract class RepeatableFormBaseComponent<TEntity extends IHasForm<TEnti
    */
   readonly locked = input<boolean>(false);
 
+  /**
+   * The box that decides what this line is (`#productBox` in the line's template). Only a line that can come from
+   * `repeatable-form`'s "Add several…" has one.
+   */
+  private readonly productBox = viewChild<SelectableControlComponent<any>>('productBox');
+
   constructor(@Optional() @Inject(ENTITY_CONSTRUCTOR) entityConstructor?: EntityStatic<TEntity>) {
     super(entityConstructor);
     // Stamp this row's current position onto its own formGroup so
@@ -52,6 +60,14 @@ export abstract class RepeatableFormBaseComponent<TEntity extends IHasForm<TEnti
       if (!this.formGroup) return;
       if (locked && this.formGroup.enabled) this.formGroup.disable({ emitEvent: false });
       if (!locked && this.formGroup.disabled) this.formGroup.enable({ emitEvent: false });
+    });
+
+    // A line from "Add several…" starts as empty as one from "Add item"; its product is then picked in its own box,
+    // the way the box takes a row from its window. So every default comes from the line's own code. After the first
+    // render, because the box's first `writeValue` (the empty form) would undo an earlier pick.
+    afterNextRender(() => {
+      const row = pickOf(this.data());
+      if (row) this.productBox()?.['takePicked']([row]);
     });
   }
 

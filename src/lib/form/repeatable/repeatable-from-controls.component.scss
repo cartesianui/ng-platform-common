@@ -18,6 +18,12 @@
   }
 }
 
+// A line from "Add several…" whose quantity is still to be typed: an empty input is one that shows its placeholder.
+.repeatable-row--picked ::ng-deep input[formcontrolname='quantity']:placeholder-shown:not(:focus):not(.is-invalid) {
+  border-color: var(--ct-warning);
+  box-shadow: 0 0 0 1px var(--ct-warning);
+}
+
 .repeatable-row__actions {
   align-self: center;
 }

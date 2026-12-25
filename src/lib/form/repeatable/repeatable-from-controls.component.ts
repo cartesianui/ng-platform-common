@@ -1,5 +1,10 @@
-import { Component, ContentChild, Input, TemplateRef, Output, EventEmitter, QueryList, ContentChildren, ChangeDetectionStrategy, ChangeDetectorRef } from '@angular/core';
+import { Component, ContentChild, Input, TemplateRef, Output, EventEmitter, QueryList, ContentChildren, ChangeDetectionStrategy, ChangeDetectorRef, ElementRef, Injector, OnDestroy, ViewChild, inject } from '@angular/core';
 import { RepeatableDirective } from './repeatable.directive';
+import { BsModalRef } from 'ngx-bootstrap/modal';
+import { take } from 'rxjs';
+import { PickSeveralList } from '../control/pick-list/pick-list.types';
+import { openPickSeveral } from '../control/pick-list/pick-several';
+import { pickOf, rememberPick } from './picked-rows';
 import { ROW_VALID_KEY } from '../validation/validation.types';
 
 /** One add button on a `<repeatable-form>` that offers several kinds of row. */
@@ -11,11 +16,17 @@ export interface RepeatableAddOption {
   seed: Record<string, any>;
 }
 
+/** The list behind "Add several…", with the same URL, includes and columns as the box on the rows. */
+export interface RepeatableAddSeveral extends PickSeveralList {
+  /** Key of the list row that a line already holds, or nothing: those rows are locked in the window. */
+  keyOfLine: (line: any) => any;
+}
+
 @Component({
     selector: 'repeatable-form',
     styleUrls: ['./repeatable-from-controls.component.scss'],
     template: `
-    <div *ngFor="let item of internalData; let i = index; trackBy: trackByRowId" class="repeatable-row row mb-2 align-items-stretch">
+    <div *ngFor="let item of internalData; let i = index; trackBy: trackByRowId" class="repeatable-row row mb-2 align-items-stretch" [class.repeatable-row--picked]="pickedIds.has(rowIds[i])">
       <div class="col">
         <ng-container *ngTemplateOutlet="template; context: getContext(item, i)"></ng-container>
       </div>
@@ -31,27 +42,42 @@ export interface RepeatableAddOption {
       </div>
     </div>
 
-    <div *ngIf="!readonly && !addOptions?.length" class="repeatable-add">
+    <div *ngIf="!readonly && !addOptions?.length" class="repeatable-add" [class.d-flex]="addSeveral" [class.gap-2]="addSeveral">
       <button type="button" class="btn repeatable-add__btn" (click)="add()">
         <i class="fa-solid fa-plus"></i>
         <span *ngIf="addLabel" class="repeatable-add__label">{{ addLabel }}</span>
       </button>
+      <ng-container *ngIf="addSeveral"><ng-container *ngTemplateOutlet="severalButton"></ng-container></ng-container>
     </div>
 
     <!-- One add button per kind of row, each seeding its row (see addOptions). -->
-    <div *ngIf="!readonly && addOptions?.length" class="repeatable-add d-flex gap-2" role="group">
-      <button *ngFor="let option of addOptions" type="button" class="btn repeatable-add__btn" (click)="add(option.seed)">
-        <i [class]="'fa-solid ' + (option.icon || 'fa-plus')"></i>
-        <span class="repeatable-add__label">{{ option.label }}</span>
-      </button>
+    <div *ngIf="!readonly && addOptions?.length" class="repeatable-add d-flex gap-2" [class.flex-wrap]="addSeveral" [class.flex-sm-nowrap]="addSeveral" role="group">
+      <ng-container *ngFor="let option of addOptions; let first = first">
+        <button type="button" class="btn repeatable-add__btn" (click)="add(option.seed)">
+          <i [class]="'fa-solid ' + (option.icon || 'fa-plus')"></i>
+          <span class="repeatable-add__label">{{ option.label }}</span>
+        </button>
+        <ng-container *ngIf="first && addSeveral"><ng-container *ngTemplateOutlet="severalButton"></ng-container></ng-container>
+      </ng-container>
     </div>
+
+    <ng-template #severalButton>
+      <button #several type="button" class="btn repeatable-add__btn" aria-haspopup="dialog" (click)="openSeveral()">
+        <i class="fa-solid fa-list" aria-hidden="true"></i>
+        <span class="repeatable-add__label">Add several…</span>
+      </button>
+    </ng-template>
+    <ng-container *ngIf="!readonly && addSeveral">
+      <div class="visually-hidden" role="status">{{ severalAdded }}</div>
+      <div *ngIf="severalFailed" class="small text-danger mt-1" role="alert">Could not open the list. Please try again.</div>
+    </ng-container>
 
     <ng-content></ng-content>
   `,
     changeDetection: ChangeDetectionStrategy.OnPush,
     standalone: false
 })
-export class RepeatableFormControlsComponent<TDataModel> {
+export class RepeatableFormControlsComponent<TDataModel> implements OnDestroy {
   @Input() data: TDataModel[] = [];
 
   @Input() showSaveButton: boolean = false;
@@ -69,6 +95,13 @@ export class RepeatableFormControlsComponent<TDataModel> {
    * the `fa-solid` prefix; it defaults to `fa-plus`.
    */
   @Input() addOptions: RepeatableAddOption[] = [];
+
+  /**
+   * Offers "Add several…" beside the add button (after the first of `addOptions`): a window on this list, one new line
+   * per ticked row. Each line starts as that add button starts it, then picks its row in its own `#productBox` (see
+   * `RepeatableFormBaseComponent`), so the row component must have one. Null (the default) = no button.
+   */
+  @Input() addSeveral: RepeatableAddSeveral | null = null;
 
   /**
    * Show the rows, but offer no way to change the SET of them (UF-P1.6).
@@ -96,7 +129,7 @@ export class RepeatableFormControlsComponent<TDataModel> {
    * row N always tore down the *last* DOM row and left the rows after N
    * showing stale data from the row that was actually removed.
    */
-  private rowIds: number[] = [];
+  protected rowIds: number[] = [];
   private nextRowId = 0;
 
   /**
@@ -114,6 +147,17 @@ export class RepeatableFormControlsComponent<TDataModel> {
    * updates, sometimes doesn't."
    */
   private lastEmitted: TDataModel[] | null = null;
+
+  /** Lines added from the window; one without a quantity yet is flagged. */
+  protected readonly pickedIds = new Set<number>();
+  protected severalAdded = '';
+  protected severalFailed = false;
+  private severalOpening = false;
+  private severalWindow: BsModalRef | null = null;
+  private destroyed = false;
+  @ViewChild('several') private severalRef?: ElementRef<HTMLButtonElement>;
+  private readonly injector = inject(Injector);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
 
   @ContentChildren(RepeatableDirective, { descendants: true }) itemDirectives!: QueryList<RepeatableDirective>;
 
@@ -173,6 +217,10 @@ export class RepeatableFormControlsComponent<TDataModel> {
   }
 
   add(seed?: Record<string, any>) {
+    this.append([this.newRow(seed)]);
+  }
+
+  private newRow(seed?: Record<string, any>): TDataModel {
     // QA Q6-B7/B9 — mark the fresh row INCOMPLETE up front.
     //
     // This row is created here, in the container, and handed to the parent
@@ -193,11 +241,71 @@ export class RepeatableFormControlsComponent<TDataModel> {
       configurable: true,
       writable: true,
     });
-    const newData = [...this.internalData, newItem];
+    return newItem;
+  }
+
+  private append(rows: TDataModel[]): void {
+    const newData = [...this.internalData, ...rows];
     this.internalData = newData;
-    this.rowIds = [...this.rowIds, this.nextRowId++];
+    this.rowIds = [...this.rowIds, ...rows.map(() => this.nextRowId++)];
     this.lastEmitted = newData;
     this.dataChange.emit(newData);
+  }
+
+  /** One new line per list row, in that order, each started as the (first) add button starts it. */
+  addPicked(picked: any[]): void {
+    if (!picked.length) return;
+    const rows = picked.map((row) => {
+      const line = this.newRow(this.addOptions?.[0]?.seed);
+      rememberPick(line as object, row);
+      return line;
+    });
+    this.append(rows);
+    this.rowIds.slice(-rows.length).forEach((id) => this.pickedIds.add(id));
+    this.severalAdded = rows.length === 1 ? '1 line added. Enter the quantity.' : `${rows.length} lines added. Enter the quantities.`;
+    this.cdr.markForCheck();
+  }
+
+  protected async openSeveral(): Promise<void> {
+    const list = this.addSeveral;
+    if (!list || this.severalOpening || this.severalWindow) return;
+    this.severalOpening = true;
+    this.severalFailed = false;
+    this.severalAdded = '';
+    // A line added a moment ago tells its product only once its row has reported.
+    const chosen = this.internalData.map((line) => list.keyOfLine(line) ?? pickOf(line)?.id).filter((key) => key != null && key !== '');
+    let firstNew = Infinity;
+    try {
+      const ref = await openPickSeveral(this.injector, list, chosen, (rows) => {
+        firstNew = this.internalData.length;
+        this.addPicked(rows);
+      });
+      this.severalWindow = ref;
+      ref.onHidden?.pipe(take(1)).subscribe(() => {
+        this.severalWindow = null;
+        if (!this.destroyed) this.focusAfterSeveral(firstNew);
+      });
+      // The form was closed while the window's code was on its way.
+      if (this.destroyed) ref.hide();
+    } catch (error) {
+      console.error('[repeatable-form] the list window did not open', error);
+      this.severalFailed = true;
+      this.cdr.markForCheck();
+    } finally {
+      this.severalOpening = false;
+    }
+  }
+
+  /** The first new line that still needs a quantity; the button when nothing was added. */
+  private focusAfterSeveral(firstNew: number): void {
+    const rows = Array.from(this.host.nativeElement.querySelectorAll(':scope > .repeatable-row')).slice(firstNew);
+    const quantities = rows.map((row) => row.querySelector<HTMLInputElement>('input[formcontrolname="quantity"]')).filter((input) => !!input);
+    (quantities.find((input) => !input.value) ?? quantities[0] ?? this.severalRef?.nativeElement)?.focus();
+  }
+
+  ngOnDestroy(): void {
+    this.destroyed = true;
+    this.severalWindow?.hide();
   }
 
   remove(index: number) {
