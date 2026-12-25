@@ -8,3 +8,4 @@ export * from './toogle-control.component';
 export * from './language-control.component';
 export * from './party-select-control.component';
 export * from './pick-list';
+export * from './two-line-text.directive';
