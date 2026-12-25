@@ -617,6 +617,24 @@ describe('opening the dropdown by a click', () => {
     expect(host.control.value).toBe('id-1');
   });
 
+  it('picks with Enter, not with Tab, the row the mouse is on', async () => {
+    await create();
+    const open = async () => {
+      await click();
+      requests()[0].flush(page([row(1), row(2)]));
+      await settle();
+      list()[1].dispatchEvent(new MouseEvent('mouseenter'));
+    };
+    await open();
+    press('Tab');
+    await settle();
+    expect(host.control.value).toBeNull();
+    await open();
+    press('Enter');
+    await settle();
+    expect(host.control.value).toBe('id-2');
+  });
+
   it('draws the rows as soon as they are there, without waiting for a check from elsewhere', async () => {
     await create();
     await click();

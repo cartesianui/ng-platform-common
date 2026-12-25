@@ -134,7 +134,8 @@ export class OpenOnClickDirective implements AfterViewInit, OnDestroy {
       this.close();
     } else if (event.key === 'ArrowDown') {
       this.moved = true;
-    } else if (this.untyped && !this.moved && (event.key === 'Tab' || event.key === 'Enter')) {
+    } else if (this.untyped && !this.moved && (event.key === 'Tab' || (event.key === 'Enter' && !this.typeahead._container?.active))) {
+      // A row marked by the mouse is picked by Enter, not by Tab: Tab only means leaving the box.
       this.close();
       if (event.key === 'Enter') event.preventDefault(); // as with any open list: it does not submit the form
     }
