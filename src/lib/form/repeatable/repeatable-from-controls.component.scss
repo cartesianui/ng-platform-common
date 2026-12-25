@@ -18,8 +18,9 @@
   }
 }
 
-// A line from "Add several…" whose quantity is still to be typed: an empty input is one that shows its placeholder.
-.repeatable-row--picked ::ng-deep input[formcontrolname='quantity']:placeholder-shown:not(:focus):not(.is-invalid) {
+// A line from "Add several…" with a required cell still to be typed (quantity, or a price the product does not have).
+// An empty input is one that shows its placeholder.
+.repeatable-row--picked ::ng-deep input[required]:placeholder-shown:not(:focus):not(.is-invalid) {
   border-color: var(--ct-warning);
   box-shadow: 0 0 0 1px var(--ct-warning);
 }

@@ -20,6 +20,8 @@ export interface RepeatableAddOption {
 export interface RepeatableAddSeveral extends PickSeveralList {
   /** Key of the list row that a line already holds, or nothing: those rows are locked in the window. */
   keyOfLine: (line: any) => any;
+  /** Words on the button. Defaults to "Add several…". */
+  label?: string;
 }
 
 @Component({
@@ -64,7 +66,7 @@ export interface RepeatableAddSeveral extends PickSeveralList {
     <ng-template #severalButton>
       <button #several type="button" class="btn repeatable-add__btn" aria-haspopup="dialog" (click)="openSeveral()">
         <i class="fa-solid fa-list" aria-hidden="true"></i>
-        <span class="repeatable-add__label">Add several…</span>
+        <span class="repeatable-add__label">{{ addSeveral?.label ?? 'Add several…' }}</span>
       </button>
     </ng-template>
     <ng-container *ngIf="!readonly && addSeveral">
@@ -148,7 +150,7 @@ export class RepeatableFormControlsComponent<TDataModel> implements OnDestroy {
    */
   private lastEmitted: TDataModel[] | null = null;
 
-  /** Lines added from the window; one without a quantity yet is flagged. */
+  /** Lines added from the window; their required cells are flagged while empty. */
   protected readonly pickedIds = new Set<number>();
   protected severalAdded = '';
   protected severalFailed = false;

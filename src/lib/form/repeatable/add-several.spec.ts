@@ -36,7 +36,9 @@ class Line extends BaseModel {
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `<form [formGroup]="formGroup">
     <selectable-control #productBox [url]="url" formControlName="skuId" (entityChange)="picked.push($event)"></selectable-control>
-    <input formControlName="quantity" placeholder="Qty" />
+    <input required formControlName="quantity" placeholder="Qty" />
+    <input required class="price" placeholder="Unit Price" />
+    <input class="batch" placeholder="Batch" />
   </form>`
 })
 class LineComponent extends RepeatableFormBaseComponent<any> {
@@ -255,6 +257,34 @@ describe('"Add several…" on a repeatable form', () => {
     await create();
     host.form.addPicked([lookup(1)]);
     expect(await seen()).toEqual(byHand);
+  });
+
+  it('marks every required cell still empty on a new line, and nothing else', async () => {
+    document.documentElement.style.setProperty('--ct-warning', 'rgb(1, 2, 3)');
+    try {
+      await create();
+      addButtons()[0].click();
+      host.form.addPicked([lookup(1)]);
+      await settle();
+      const marked = () => Array.from<HTMLInputElement>(fixture.nativeElement.querySelectorAll('.repeatable-row input'))
+        .filter((input) => getComputedStyle(input).boxShadow.includes('rgb(1, 2, 3)'));
+      const [, line] = Array.from<HTMLElement>(fixture.nativeElement.querySelectorAll('.repeatable-row'));
+      const price = line.querySelector<HTMLInputElement>('.price')!;
+      expect(marked()).toEqual([quantities()[1], price]);
+
+      price.value = '0.00';
+      expect(marked()).toEqual([quantities()[1]]);
+    } finally {
+      document.documentElement.style.removeProperty('--ct-warning');
+    }
+  });
+
+  it('takes the words of its button from the form', async () => {
+    await create();
+    host.several = { ...host.several!, label: 'Add several products…' };
+    fixture.componentRef.changeDetectorRef.markForCheck();
+    await settle();
+    expect(addButtons().map(text)).toEqual(['Add item', 'Add several products…']);
   });
 
   it('starts the lines as the first of several add buttons does, and stands after it', async () => {
