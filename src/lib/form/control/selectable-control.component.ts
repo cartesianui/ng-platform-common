@@ -516,7 +516,10 @@ export class SelectableControlComponent<T = any> implements OnDestroy, AfterView
                     });
                     this.cdr.markForCheck();
                   }
-                })
+                }),
+                // The message above is the answer. An error let through here ends ngx-bootstrap's one
+                // subscription for this control: the box then never searches again until the form reopens.
+                catchError(() => of([]))
               );
           }),
           // ngx-bootstrap's TypeaheadContainerComponent updates its matches
