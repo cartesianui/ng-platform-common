@@ -2,6 +2,7 @@ import { Component } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { ReactiveFormsModule, FormControl } from '@angular/forms';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
+import { NoopAnimationsModule } from '@angular/platform-browser/animations';
 import { of, throwError } from 'rxjs';
 
 import { SelectableControlComponent } from './selectable-control.component';
@@ -18,11 +19,14 @@ class HostComponent {
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 describe('selectable-control: a search that fails', () => {
+  let get: jasmine.Spy;
+
   async function typeInto(status: number) {
-    const get = jasmine
+    get = jasmine
       .createSpy('get')
       .and.returnValues(throwError(() => new HttpErrorResponse({ status })), of({ data: [{ id: '1', name: 'Main Bank' }] }));
-    TestBed.overrideComponent(SelectableControlComponent, { add: { providers: [{ provide: HttpClient, useValue: { get } }] } });
+    TestBed.configureTestingModule({ imports: [NoopAnimationsModule] });
+    TestBed.overrideComponent(SelectableControlComponent, { add: { providers: [{ provide: HttpClient, useValue: { get: (...args: unknown[]) => get(...args) } }] } });
 
     const fixture = TestBed.createComponent(HostComponent);
     fixture.detectChanges();
@@ -38,7 +42,7 @@ describe('selectable-control: a search that fails', () => {
       fixture.detectChanges();
     };
 
-    return { get, page, type };
+    return { page, type };
   }
 
   for (const [status, message] of [
@@ -46,7 +50,7 @@ describe('selectable-control: a search that fails', () => {
     [0, 'Could not load options. Please try again.']
   ] as [number, string][]) {
     it(`says why on ${status}, and the next letter searches again`, async () => {
-      const { get, page, type } = await typeInto(status);
+      const { page, type } = await typeInto(status);
 
       await type('M');
       expect(get).toHaveBeenCalledTimes(1);
