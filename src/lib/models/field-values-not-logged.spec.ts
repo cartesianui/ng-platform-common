@@ -1,7 +1,7 @@
 import { FormControl, FormGroup } from '@angular/forms';
 import { DatetimeService } from '../services';
 import { formatForDataTable } from './datatable.utils';
-import { formatForDb, formatForForm, fromFormGroup } from './form.utils';
+import { formatForDb, formatForForm, fromFormGroup, toFormGroup } from './form.utils';
 import { formatDate, formatValue } from './formatter.utils';
 import { FormatterRegistry } from './formatter.registry';
 
@@ -25,6 +25,7 @@ describe('a formatting error does not log the field value', () => {
       () => formatForDb(model, col, String),
       () => formatForForm(model, col, String),
       () => formatForDataTable(model, col, String),
+      () => toFormGroup(model, [col], fail),
       () => fromFormGroup(model, new FormGroup({ secretField: new FormControl(TYPED) }), [col], fail)
     ];
     for (const run of runs) {

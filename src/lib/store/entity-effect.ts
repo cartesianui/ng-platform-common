@@ -85,11 +85,12 @@ export abstract class EntityEffect<TModel, THttpServiceExtension extends IHttpSe
   }
 
   /**
-   * Log error with context
+   * Log a failed request: the operation, the record id and the server's error.
+   * Never pass the entity, the changes or the criteria: they hold what the person typed, a password included.
    */
-  protected logError(operation: string, context: any, error: any): void {
+  protected logError(operation: string, id: string | undefined, error: any): void {
     console.error(`[${this.entityName}] ${operation} failed:`, {
-      context,
+      id,
       error: extractErrorInfo(error)
     });
   }
@@ -108,7 +109,7 @@ export abstract class EntityEffect<TModel, THttpServiceExtension extends IHttpSe
           }),
           catchError((error) => {
             const { message, errors } = extractErrorInfo(error);
-            this.logError('getAll', { criteria }, error);
+            this.logError('getAll', undefined, error);
             return of(this.actions.getFailure({ errors, message }));
           })
         )
@@ -133,7 +134,7 @@ export abstract class EntityEffect<TModel, THttpServiceExtension extends IHttpSe
             }),
             catchError((error) => {
               const { message, errors } = extractErrorInfo(error);
-              this.logError('getById', { id }, error);
+              this.logError('getById', id, error);
               return of(this.actions.getFailure({ errors, message }));
             })
           )
@@ -158,7 +159,7 @@ export abstract class EntityEffect<TModel, THttpServiceExtension extends IHttpSe
           }),
           catchError((error) => {
             const { message, errors, body } = extractErrorInfo(error);
-            this.logError('create', { entity }, error);
+            this.logError('create', undefined, error);
             return of(this.actions.createFailure({ errors, message, body }));
           })
         )
@@ -182,7 +183,7 @@ export abstract class EntityEffect<TModel, THttpServiceExtension extends IHttpSe
           }),
           catchError((error) => {
             const { message, errors, body } = extractErrorInfo(error);
-            this.logError('update', { id, changes }, error);
+            this.logError('update', id as string, error);
             return of(this.actions.updateFailure({ errors, message, body }));
           })
         )
@@ -203,7 +204,7 @@ export abstract class EntityEffect<TModel, THttpServiceExtension extends IHttpSe
             return this.actions.deleteSuccess({ id });
           }),
           catchError((error) => {
-            this.logError('delete', { id }, error);
+            this.logError('delete', id, error);
             return of(this.actions.deleteFailure({
               message: (error?.error?.message ?? error?.message) || 'Delete failed',
               errors: error?.error?.errors || null
