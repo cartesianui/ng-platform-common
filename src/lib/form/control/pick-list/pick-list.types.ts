@@ -62,6 +62,13 @@ export interface PickListRequest {
   chosenTag?: string;
   /** Text of the confirm button for the number of ticked rows. Default `Add selected (3)`. */
   confirmText?: (count: number) => string;
+  /** Several lists behind one single-pick box: a switch above the search shows one at a time. */
+  lists?: PickListSource[];
+}
+
+/** One of several lists: what it changes in the request while it is the one shown. */
+export interface PickListSource extends Pick<PickListRequest, 'url' | 'definition' | 'chosen' | 'pick'> {
+  label: string;
 }
 
 /** The list a caller without a select box offers, in the terms of the box it stands for (see `openPickSeveral`). */

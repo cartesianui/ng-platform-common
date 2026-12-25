@@ -3,6 +3,8 @@ import {
   ChangeDetectorRef,
   Component,
   OnDestroy,
+  ViewChild,
+  computed,
   effect,
   inject,
   input,
@@ -15,6 +17,11 @@ import { HttpClient } from '@angular/common/http';
 import { TypeaheadMatch, TypeaheadModule } from 'ngx-bootstrap/typeahead';
 import { Observable, Observer, Subscription, asapScheduler, catchError, forkJoin, map, observeOn, of, switchMap } from 'rxjs';
 import { AppConfig, ObjectUtils, RequestCriteria, unwrapFractalData } from '@cartesianui/platform-core';
+import { PickListRequest } from './pick-list/pick-list.types';
+import { pickListDefinition } from './pick-list/pick-list.registry';
+import { PickListButtonComponent } from './pick-list/pick-list-button.component';
+import { firstRows } from './pick-list/pick-list.rows';
+import { OpenOnClickDirective } from './open-on-click.directive';
 
 /** One list the party box searches: its type value, the label shown beside a name, and its endpoint. */
 export interface PartySource {
@@ -57,7 +64,7 @@ interface PartyOption extends PartySelection {
 @Component({
   selector: 'party-select-control',
   standalone: true,
-  imports: [CommonModule, ReactiveFormsModule, TypeaheadModule],
+  imports: [CommonModule, ReactiveFormsModule, TypeaheadModule, OpenOnClickDirective, PickListButtonComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="party-select-control">
@@ -71,10 +78,18 @@ interface PartyOption extends PartySelection {
           [typeaheadMinLength]="1"
           [typeaheadWaitMs]="250"
           (typeaheadOnSelect)="onSelect($event)"
+          [openOnClick]="mayOpen"
           [formControl]="searchControl"
           (blur)="onBlur()"
           autocomplete="off"
         />
+        <pick-list-button
+          *ngIf="browse()"
+          [request]="browseRequest"
+          [plural]="plural()"
+          (opening)="closeDropdown()"
+          (failed)="loadError.set($event)"
+        ></pick-list-button>
       </div>
       <div *ngIf="loadError()" class="lookup-error small mt-1" role="alert">{{ loadError() }}</div>
     </div>
@@ -101,6 +116,7 @@ interface PartyOption extends PartySelection {
 export class PartySelectControlComponent implements OnDestroy {
   private readonly http = inject(HttpClient);
   private readonly cdr = inject(ChangeDetectorRef);
+  @ViewChild(OpenOnClickDirective) private opener?: OpenOnClickDirective;
 
   /** Lists to search. Defaults to customers and vendors. */
   sources = input<PartySource[]>(DEFAULT_PARTY_SOURCES);
@@ -108,6 +124,9 @@ export class PartySelectControlComponent implements OnDestroy {
   /** The current value, from the caller's form, so a preset shows its name. */
   partyType = input<string | null | undefined>(null);
   partyId = input<string | null | undefined>(null);
+
+  /** The icon that opens the lists in a window; `false` turns it off. */
+  browse = input(true);
 
   selected = output<PartySelection | null>();
 
@@ -123,7 +142,10 @@ export class PartySelectControlComponent implements OnDestroy {
   readonly options$: Observable<PartyOption[]> = new Observable((observer: Observer<string>) => {
     observer.next(this.searchControl.getRawValue());
   }).pipe(
-    switchMap((query: string) => (query ? this.search(query) : of([]))),
+    switchMap((query: string) => {
+      if (this.opener?.begin(query)) return this.opener.deliver(this.search(''));
+      return query ? this.search(query) : of([]);
+    }),
     // Same reason as selectable-control: hand ngx-bootstrap the result after the current change-detection pass.
     observeOn(asapScheduler)
   );
@@ -155,11 +177,56 @@ export class PartySelectControlComponent implements OnDestroy {
   }
 
   onSelect(match: TypeaheadMatch<PartyOption>): void {
-    const option = match.item;
+    this.take(match.item);
+  }
+
+  closeDropdown(): void {
+    this.opener?.close();
+  }
+
+  private take(option: PartyOption): void {
     this.pickedDisplay = option.display;
     this.picked = { type: option.type, id: option.id };
     this.selected.emit({ type: option.type, id: option.id, name: option.name });
   }
+
+  protected readonly plural = computed(() => this.sources().map((s) => pickListDefinition(s.url).plural).join(' and '));
+
+  /** The window for this box: one list per source, opened on the type already picked. */
+  protected readonly browseRequest = (): PickListRequest => {
+    const id = this.partyId();
+    // Not every form binds the type back.
+    const type = this.partyType() ?? (this.picked?.id === id ? this.picked?.type : null);
+    const lists = this.sources().map((source) => ({
+      label: `${source.label}s`,
+      url: source.url,
+      definition: pickListDefinition(source.url),
+      chosen: id && source.type === type ? [id] : [],
+      pick: (rows: any[]) => {
+        const option = this.toOption(rows[0], source);
+        this.loadError.set(null);
+        this.setDisplay(option.display);
+        this.take(option);
+      }
+    }));
+    const { label, ...shown } = lists[Math.max(0, this.sources().findIndex((s) => s.type === type))];
+    return {
+      ...shown,
+      http: this.http,
+      criteria: (query) => this.criteria(query),
+      multi: false,
+      optionField: 'name',
+      fixedLimits: [],
+      keyOf: (item) => item?.id,
+      labelOf: (item) => String(item?.name ?? ''),
+      ignored: [],
+      current: this.pickedDisplay || null,
+      // This box cannot tell whether its form requires a party; emptying the text still clears it.
+      clearable: false,
+      clear: () => undefined,
+      lists: lists.length > 1 ? lists : undefined
+    };
+  };
 
   onBlur(): void {
     const text = this.searchControl.getRawValue();
@@ -175,27 +242,21 @@ export class PartySelectControlComponent implements OnDestroy {
     if (text !== this.pickedDisplay) this.searchControl.setValue(this.pickedDisplay, { emitEvent: false });
   }
 
+  /** A preset whose name could not be read is a value too, although the box shows no text. */
+  protected readonly mayOpen = (): boolean => !!this.pickedDisplay || !this.partyId();
+
+  /** With no text: the first rows of every list. */
   private search(query: string): Observable<PartyOption[]> {
-    const criteria = new RequestCriteria();
-    criteria.where('name', 'like', query);
-    criteria.filter(['id', 'name']);
-    criteria.output('lookup');
-    const params = criteria.pairs() as Record<string, string>;
+    const rowsOf = (source: PartySource): Observable<any[]> =>
+      query
+        ? this.http
+            .get<any>(`${AppConfig.remoteServiceBaseUrl}${source.url}`, { params: this.criteria(query).pairs() as Record<string, string> })
+            .pipe(map((res) => (this.toAppKeys(res?.data) ?? []) as any[]))
+        : firstRows(this.http, source.url, this.criteria(''), 'name');
 
     const requests = this.sources().map((source) =>
-      this.http.get<any>(`${AppConfig.remoteServiceBaseUrl}${source.url}`, { params }).pipe(
-        map((res) => {
-          const rows = (this.toAppKeys(res?.data) ?? []) as any[];
-          return rows
-            .filter((row) => row?.id)
-            .map((row) => ({
-              type: source.type,
-              typeLabel: source.label,
-              id: String(row.id),
-              name: String(row.name ?? ''),
-              display: this.displayOf(String(row.name ?? ''), source.label)
-            }));
-        }),
+      rowsOf(source).pipe(
+        map((rows) => rows.filter((row) => row?.id).map((row) => this.toOption(row, source))),
         // One list failing (e.g. no permission on vendors) still shows the other; the error says why.
         catchError((err) => {
           const status = err?.status ?? err?.statusCode ?? null;
@@ -212,6 +273,15 @@ export class PartySelectControlComponent implements OnDestroy {
     return forkJoin(requests).pipe(
       map((lists) => lists.flat().sort((a, b) => a.name.localeCompare(b.name) || a.typeLabel.localeCompare(b.typeLabel)))
     );
+  }
+
+  private criteria(query: string): RequestCriteria {
+    return new RequestCriteria().where('name', 'like', query).filter(['id', 'name']).output('lookup');
+  }
+
+  private toOption(row: any, source: PartySource): PartyOption {
+    const name = String(row.name ?? '');
+    return { type: source.type, typeLabel: source.label, id: String(row.id), name, display: this.displayOf(name, source.label) };
   }
 
   private displayOf(name: string, typeLabel: string): string {

@@ -6,6 +6,7 @@ import { FormControl, FormsModule, ReactiveFormsModule, Validators } from '@angu
 import { NoopAnimationsModule } from '@angular/platform-browser/animations';
 import { ModalModule } from 'ngx-bootstrap/modal';
 import { AppConfig, KeyFormats } from '@cartesianui/platform-core';
+import { PartySelectControlComponent, PartySelection } from '../party-select-control.component';
 import { SelectableControlComponent } from '../selectable-control.component';
 import { asLookupRow } from './pick-list.rows';
 
@@ -42,6 +43,15 @@ class HostComponent {
   ignoreOptions: any[] = [];
   control = new FormControl<any>(null);
   log: [string, any][] = [];
+}
+
+@Component({
+  standalone: true,
+  imports: [PartySelectControlComponent],
+  template: `<party-select-control [partyType]="party?.type" [partyId]="party?.id" (selected)="party = $event"></party-select-control>`
+})
+class PartyHostComponent {
+  party: PartySelection | null = null;
 }
 
 /** A row of the normal product listing, as the API sends it. */
@@ -172,6 +182,29 @@ describe('the pick-list window of a select box', () => {
       expect(icon()!.disabled).toBeTrue();
     });
 
+    it('is small in a low box, and leaves a narrow box to its text', async () => {
+      await create();
+      const box = fixture.nativeElement.querySelector('.lookup-input-wrapper') as HTMLElement;
+      box.style.boxSizing = 'border-box';
+      const resize = async (width: number, height: number) => {
+        box.style.setProperty('width', `${width}px`, 'important');
+        box.style.setProperty('min-height', '0', 'important');
+        box.style.setProperty('height', `${height}px`, 'important');
+        await pause(60);
+        fixture.detectChanges();
+      };
+      await resize(300, 44);
+      expect(icon()!.classList).not.toContain('browse-btn--small');
+      expect(box.style.paddingInlineEnd).toBe('38px');
+      await resize(300, 32);
+      expect(icon()!.offsetWidth).toBe(28);
+      await resize(95, 44);
+      expect(icon()).toBeNull();
+      expect(box.style.paddingInlineEnd).toBe('');
+      await resize(300, 44);
+      expect(icon()).not.toBeNull();
+    });
+
     it('does not take the focus from the input on press', async () => {
       await create();
       const press = new MouseEvent('mousedown', { bubbles: true, cancelable: true });
@@ -220,6 +253,14 @@ describe('the pick-list window of a select box', () => {
     await answer(page([row(3), { ...row(4), stock: { data: { total_quantity: 0 } } }]));
     expect(options().map((o) => Array.from(o.querySelectorAll('.pl-cell')).pop()!.textContent!.trim())).toEqual(['3', 'Out of stock']);
     expect(win()!.querySelectorAll('.pl-tag--out').length).toBe(1);
+  });
+
+  it('shows a dash for a missing price', async () => {
+    await create();
+    await open();
+    await answer(page([{ ...row(1), price: null }]));
+    expect(Array.from(options()[0].querySelectorAll('.pl-cell')).map((c) => c.textContent!.trim())).toEqual(['Sample category', '—', '1']);
+    expect(options()[0].querySelector('.pl-summary')!.textContent).not.toContain('—');
   });
 
   it('narrows by a filter', async () => {
@@ -363,6 +404,27 @@ describe('the pick-list window of a select box', () => {
     expect(button('Try again')).toBeDefined();
   });
 
+  it('switches between the lists of a party box, and reports the type of the list picked from', async () => {
+    const parties = TestBed.createComponent(PartyHostComponent);
+    fixture = parties as any;
+    parties.detectChanges();
+    await pause(5);
+    await open();
+    expect(win()!.querySelector('.pl-title')!.textContent).toBe('Select customer or vendor');
+    const first = await answer(page([{ id: 'same-id', name: 'Sample Shop' }]));
+    expect(first.request.url).toContain('/customers');
+    button('Vendors').click();
+    await settle();
+    expect(options().length).toBe(0);
+    const second = await answer(page([{ id: 'same-id', name: 'Sample Shop' }]));
+    expect(second.request.url).toContain('/vendors');
+    options()[0].click();
+    await until(() => !win(), 'the window to close');
+    await settle();
+    expect(parties.componentInstance.party).toEqual({ type: 'vendor', id: 'same-id', name: 'Sample Shop' });
+    expect((parties.nativeElement.querySelector('input') as HTMLInputElement).value).toBe('Sample Shop · Vendor');
+  });
+
   it('closes on Escape without the window below hearing it', async () => {
     await create();
     const below = jasmine.createSpy('an offcanvas listening on the document');
@@ -376,6 +438,160 @@ describe('the pick-list window of a select box', () => {
     expect(below).not.toHaveBeenCalled();
     expect(host.log).toEqual([]);
     expect(document.activeElement).toBe(icon());
+  });
+});
+
+describe('opening the dropdown by a click', () => {
+  let fixture: ComponentFixture<HostComponent>;
+  let host: HostComponent;
+  let http: HttpTestingController;
+  const formats = { api: AppConfig.keysFormatAPI, app: AppConfig.keysFormatAPP };
+
+  beforeEach(() => {
+    AppConfig.keysFormatAPI = KeyFormats.SNAKE;
+    AppConfig.keysFormatAPP = KeyFormats.CAMEL;
+    TestBed.configureTestingModule({
+      imports: [HostComponent, NoopAnimationsModule, ModalModule.forRoot()],
+      providers: [provideHttpClient(), provideHttpClientTesting()]
+    });
+    TestBed.overrideComponent(SelectableControlComponent, { remove: { imports: [HttpClientModule] } });
+    http = TestBed.inject(HttpTestingController);
+  });
+  afterEach(() => {
+    fixture.destroy();
+    AppConfig.keysFormatAPI = formats.api;
+    AppConfig.keysFormatAPP = formats.app;
+  });
+
+  const settle = async () => {
+    fixture.detectChanges();
+    await new Promise((done) => setTimeout(done, 20));
+    fixture.detectChanges();
+  };
+  const input = () => fixture.nativeElement.querySelector('input') as HTMLInputElement;
+  const list = () => Array.from(fixture.nativeElement.querySelectorAll('typeahead-container .dropdown-item')) as HTMLElement[];
+  const requests = () => http.match(() => true);
+  const press = (key: string) => {
+    const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true });
+    input().dispatchEvent(event);
+    input().dispatchEvent(new KeyboardEvent('keyup', { key, bubbles: true }));
+    return event;
+  };
+  /** What a mouse does: focus on press, click on release. */
+  const click = async () => {
+    input().focus();
+    input().click();
+    await settle();
+  };
+
+  async function create(setup: Partial<HostComponent> = {}): Promise<void> {
+    fixture = TestBed.createComponent(HostComponent);
+    host = fixture.componentInstance;
+    Object.assign(host, setup);
+    await settle();
+  }
+
+  it('asks for nothing when the form loads or on Tab focus, and once on a click', async () => {
+    await create();
+    expect(requests().length).toBe(0);
+    input().focus();
+    await settle();
+    expect(requests().length).toBe(0);
+
+    await click();
+    await click();
+    const sent = requests();
+    expect(sent.length).toBe(1);
+    const { params } = sent[0].request;
+    expect(params.has('output')).toBeFalse();
+    expect(params.get('limit')).toBe('20');
+    expect(params.has('search')).toBeFalse();
+    sent[0].flush(page([row(1), row(2)]));
+    await settle();
+    expect(list().length).toBe(2);
+
+    await click();
+    expect(requests().length).toBe(0);
+  });
+
+  it('picks from it what a typed search gives', async () => {
+    await create();
+    await click();
+    requests()[0].flush(page([row(1), row(2)]));
+    await settle();
+    list()[1].click();
+    await settle();
+    expect(host.control.value).toBe('id-2');
+    expect(host.log.filter(([name]) => name === 'entity').pop()![1]).toEqual(lookup(2));
+    // The box has a value now.
+    await click();
+    expect(requests().length).toBe(0);
+  });
+
+  it('picks nothing on Tab or Enter unless a row was chosen with the arrows', async () => {
+    await create();
+    const open = async () => {
+      await click();
+      requests()[0].flush(page([row(1), row(2)]));
+      await settle();
+    };
+    await open();
+    expect(press('Tab').defaultPrevented).toBeFalse();
+    await settle();
+    expect(list().length).toBe(0);
+    await open();
+    expect(press('Enter').defaultPrevented).toBeTrue();
+    await settle();
+    expect(host.control.value).toBeNull();
+    await open();
+    press('ArrowDown');
+    press('Enter');
+    await settle();
+    expect(host.control.value).toBe('id-1');
+  });
+
+  it('closes on Escape without the form around it hearing it', async () => {
+    await create();
+    await click();
+    requests()[0].flush(page([row(1)]));
+    await settle();
+    const around = jasmine.createSpy('an offcanvas');
+    document.addEventListener('keydown', around);
+    press('Escape');
+    document.removeEventListener('keydown', around);
+    await settle();
+    expect(around).not.toHaveBeenCalled();
+    expect(list().length).toBe(0);
+  });
+
+  it('does not take the focus back when the user has moved on', async () => {
+    await create();
+    await click();
+    input().blur();
+    requests()[0].flush(page([row(1)]));
+    await settle();
+    expect(list().length).toBe(0);
+    expect(document.activeElement).not.toBe(input());
+  });
+
+  it('does not change how a value set later is read', async () => {
+    await create();
+    await click();
+    requests()[0].flush(page([row(1)]));
+    await settle();
+    host.control.setValue('00000000-0000-4000-8000-000000000009');
+    await settle();
+    expect(requests().map((r) => r.request.url).join()).toContain('/product-skus/00000000-0000-4000-8000-000000000009');
+  });
+
+  it('says why it could not open, and asks again on the next click', async () => {
+    await create();
+    await click();
+    requests()[0].flush({}, { status: 403, statusText: 'Forbidden' });
+    await settle();
+    expect(fixture.nativeElement.querySelector('.lookup-error').textContent).toContain('You do not have permission');
+    await click();
+    expect(requests().length).toBe(1);
   });
 });
 
