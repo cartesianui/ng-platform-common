@@ -232,7 +232,7 @@
               </li>
               <li *ngIf="menuItems?.length" role="separator"><hr class="dropdown-divider" /></li>
             </ng-container>
-            <li *ngIf="menuItems?.length" role="presentation"><h6 class="dropdown-header text-uppercase small fw-semibold text-body-secondary py-1">Actions</h6></li>
+            <li *ngIf="regularMenuItems.length" role="presentation"><h6 class="dropdown-header text-uppercase small fw-semibold text-body-secondary py-1">Actions</h6></li>
             <li *ngFor="let item of regularMenuItems" role="none" [attr.title]="item.hint || null">
               <ng-container *ngTemplateOutlet="menuItemTpl; context: { $implicit: item }"></ng-container>
             </li>
