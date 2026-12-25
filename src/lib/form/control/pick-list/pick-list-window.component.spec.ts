@@ -395,6 +395,72 @@ describe('the pick-list window of a select box', () => {
     expect(options().length).toBe(1);
   });
 
+  describe('what the list area says', () => {
+    const state = () => win()!.querySelector('.pl-state')!.textContent!.replace(/\s+/g, ' ').trim();
+    const footer = () => win()!.querySelector('.pl-foot');
+
+    it('while the first rows are on their way', async () => {
+      await create();
+      await open();
+      const request = await nextRequest();
+      await settle();
+      expect(win()!.querySelector('.pl-list')!.getAttribute('aria-busy')).toBe('true');
+      expect(win()!.querySelector('.pl-list [role=status]')!.getAttribute('aria-label')).toBe('Loading products');
+      expect(win()!.querySelectorAll('.pl-skeleton').length).toBe(6);
+      expect(win()!.querySelector('.pl-state')).toBeNull();
+      expect(footer()).toBeNull();
+
+      request.flush(page([row(1)]));
+      await settle();
+      expect(win()!.querySelector('.pl-list')!.getAttribute('aria-busy')).toBe('false');
+      expect(win()!.querySelector('.pl-skeleton')).toBeNull();
+      expect(footer()!.textContent).toContain('1–1 of 1');
+    });
+
+    it('when the list is refused', async () => {
+      await create();
+      await open();
+      (await nextRequest()).flush({}, { status: 403, statusText: 'Forbidden' });
+      await settle();
+      expect(state()).toBe(
+        "You don't have access to the list of products Ask your admin for access. You can still type in the box if you know the name. Try again"
+      );
+      expect(footer()).toBeNull();
+    });
+
+    it('when there is nothing at all', async () => {
+      await create();
+      await open();
+      await answer(page([]));
+      expect(state()).toBe('Nothing to choose from yet There are no products to pick for this field.');
+      expect(footer()).toBeNull();
+    });
+
+    it('when nothing matches the search, with a way back', async () => {
+      await create();
+      await open();
+      await answer(page([row(1)]));
+      await search('zzz');
+      await answer(page([]));
+      expect(state()).toBe('No products match “zzz” Check the spelling, or search by part of the name. Clear search');
+      expect(footer()).toBeNull();
+      button('Clear search').click();
+      const again = await answer(page([row(1)]));
+      expect(again.request.params.has('search')).toBeFalse();
+      expect(options().length).toBe(1);
+    });
+
+    it('keeps the buttons of a multi window when there are no rows', async () => {
+      await create({ multi: true });
+      await open();
+      await answer(page([]));
+      expect(state()).toContain('Nothing to choose from yet');
+      expect(footer()!.querySelector('.pl-pager')).toBeNull();
+      expect(button('Cancel')).toBeDefined();
+      expect(button('Add selected').disabled).toBeTrue();
+    });
+  });
+
   it('says that the list is refused, not that it is empty', async () => {
     await create();
     await open();
@@ -411,6 +477,7 @@ describe('the pick-list window of a select box', () => {
     await pause(5);
     await open();
     expect(win()!.querySelector('.pl-title')!.textContent).toBe('Select customer or vendor');
+    expect(win()!.querySelector('[role=group]')!.getAttribute('aria-label')).toBe('Show customers or vendors');
     const first = await answer(page([{ id: 'same-id', name: 'Sample Shop' }]));
     expect(first.request.url).toContain('/customers');
     button('Vendors').click();

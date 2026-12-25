@@ -87,7 +87,7 @@ export function openPickList(injector: Injector, request: PickListRequest): BsMo
     }
 
     @if (request.lists; as lists) {
-      <div class="pl-lists" role="group" aria-label="List">
+      <div class="pl-lists" role="group" [attr.aria-label]="listsLabel">
         @for (list of lists; track list.url) {
           <button type="button" [attr.aria-pressed]="list.url === request.url" (click)="showList(list)">{{ list.label }}</button>
         }
@@ -293,26 +293,28 @@ export function openPickList(injector: Injector, request: PickListRequest): BsMo
       </div>
     }
 
-    <footer class="pl-foot">
-      @if (total() > 0) {
-        <div class="pl-pager">
-          <button type="button" aria-label="Previous page" [disabled]="loading() || shownPage() <= 1" (click)="goTo(shownPage() - 1)">
-            <i class="fa-solid fa-chevron-left" aria-hidden="true"></i>
+    @if (request.multi || total() > 0) {
+      <footer class="pl-foot">
+        @if (total() > 0) {
+          <div class="pl-pager">
+            <button type="button" aria-label="Previous page" [disabled]="loading() || shownPage() <= 1" (click)="goTo(shownPage() - 1)">
+              <i class="fa-solid fa-chevron-left" aria-hidden="true"></i>
+            </button>
+            <span role="status">{{ from() }}–{{ to() }} of {{ total() }}</span>
+            <button type="button" aria-label="Next page" [disabled]="loading() || to() >= total()" (click)="goTo(shownPage() + 1)">
+              <i class="fa-solid fa-chevron-right" aria-hidden="true"></i>
+            </button>
+          </div>
+        }
+        <span class="pl-gap"></span>
+        @if (request.multi) {
+          <button type="button" class="pl-btn-plain" (click)="close()">Cancel</button>
+          <button type="button" class="pl-btn-plain pl-btn-plain--primary" [disabled]="!picks().size" (click)="addSelected()">
+            Add selected{{ picks().size ? ' (' + picks().size + ')' : '' }}
           </button>
-          <span role="status">{{ from() }}–{{ to() }} of {{ total() }}</span>
-          <button type="button" aria-label="Next page" [disabled]="loading() || to() >= total()" (click)="goTo(shownPage() + 1)">
-            <i class="fa-solid fa-chevron-right" aria-hidden="true"></i>
-          </button>
-        </div>
-      }
-      <span class="pl-gap"></span>
-      @if (request.multi) {
-        <button type="button" class="pl-btn-plain" (click)="close()">Cancel</button>
-        <button type="button" class="pl-btn-plain pl-btn-plain--primary" [disabled]="!picks().size" (click)="addSelected()">
-          Add selected{{ picks().size ? ' (' + picks().size + ')' : '' }}
-        </button>
-      }
-    </footer>
+        }
+      </footer>
+    }
   `,
   styles: [
     `
@@ -746,6 +748,7 @@ export function openPickList(injector: Injector, request: PickListRequest): BsMo
       }
       .pl-foot {
         display: flex;
+        flex: none; /* its min-height would let the column squeeze a second row out of sight */
         flex-wrap: wrap;
         align-items: center;
         gap: 10px;
@@ -817,6 +820,20 @@ export function openPickList(injector: Injector, request: PickListRequest): BsMo
           width: 44px;
           height: 44px;
         }
+        /* The pager on its own row, then the two buttons side by side; a long confirm text wraps inside its button. */
+        .pl-pager {
+          flex: 1 0 100%;
+          justify-content: space-between;
+        }
+        .pl-gap {
+          display: none;
+        }
+        .pl-foot > .pl-btn-plain {
+          flex: 1 1 0;
+          min-width: 0;
+          justify-content: center;
+          white-space: normal;
+        }
       }
     `
   ]
@@ -835,6 +852,7 @@ export class PickListWindowComponent implements OnInit {
   protected readonly id = `pick-list-${nextId++}`;
   protected plural = 'options';
   protected title = '';
+  protected listsLabel = '';
   protected columns: PickListColumn[] = [];
   private underColumns: PickListColumn[] = [];
   protected filters: SearchFieldDescriptor[] = [];
@@ -902,6 +920,7 @@ export class PickListWindowComponent implements OnInit {
     // A filter on a column the form fixes would replace the form's own limit (one clause per column).
     const fixed = new Set([optionField, ...this.request.criteria('').wheres().map((w) => w.column)]);
     this.filters = (definition.filters ?? []).filter((f) => !f.hidden && !fixed.has(f.key));
+    this.listsLabel = `Show ${(lists ?? []).map((l) => l.definition.plural ?? l.label).join(' or ')}`;
     const widths = this.columns.map((c) => c.width ?? '120px');
     this.grid = [...(multi ? ['22px'] : []), 'minmax(0, 1fr)', ...widths, ...(multi ? [] : ['22px'])].join(' ');
   }
