@@ -1,6 +1,6 @@
-import { AfterViewInit, Directive, ElementRef, OnDestroy, inject, input } from '@angular/core';
+import { AfterViewInit, ChangeDetectorRef, Directive, ElementRef, OnDestroy, inject, input } from '@angular/core';
 import { TypeaheadDirective } from 'ngx-bootstrap/typeahead';
-import { Observable, map } from 'rxjs';
+import { Observable, Subscription, map } from 'rxjs';
 
 /**
  * Opens a select box's dropdown when the empty box is clicked, without typing.
@@ -11,6 +11,10 @@ import { Observable, map } from 'rxjs';
  *
  * Sits on the typeahead's input, whose parent is the box. The box's search stream asks `begin()` whether a run is an
  * opening, and passes the rows of one through `deliver()`.
+ *
+ * It also draws the list when its rows or its active row change. ngx-bootstrap keeps both in plain fields and relies on
+ * zone.js to check them; our apps are zoneless, so nothing marked the list as changed: the next check elsewhere skipped
+ * it and then found it different (NG0100, `[]` → the rows).
  */
 @Directive({ selector: 'input[openOnClick]', standalone: true })
 export class OpenOnClickDirective implements AfterViewInit, OnDestroy {
@@ -20,6 +24,7 @@ export class OpenOnClickDirective implements AfterViewInit, OnDestroy {
   private readonly typeahead = inject(TypeaheadDirective, { self: true });
   private readonly input = inject<ElementRef<HTMLInputElement>>(ElementRef).nativeElement;
   private box: HTMLElement | null = null;
+  private loading?: Subscription;
 
   /** Clicked; the search stream has not started yet. */
   private asked = false;
@@ -34,9 +39,19 @@ export class OpenOnClickDirective implements AfterViewInit, OnDestroy {
     this.box?.addEventListener('click', this.onClick);
     // Before ngx-bootstrap's own key handling on the input.
     this.box?.addEventListener('keydown', this.onKeydown, true);
+    // ngx-bootstrap moves the active row on keyup; this hears it afterwards.
+    this.box?.addEventListener('keyup', this.onKeyup);
+    this.box?.addEventListener('mousedown', this.onMousedown);
+    // Reported just before the rows are handed to the list, in the same run; so right after that run.
+    this.loading = this.typeahead.typeaheadLoading.subscribe((loading) => {
+      if (!loading) queueMicrotask(() => this.drawRows());
+    });
   }
 
   ngOnDestroy(): void {
+    this.loading?.unsubscribe();
+    this.box?.removeEventListener('keyup', this.onKeyup);
+    this.box?.removeEventListener('mousedown', this.onMousedown);
     this.box?.removeEventListener('click', this.onClick);
     this.box?.removeEventListener('keydown', this.onKeydown, true);
   }
@@ -68,6 +83,37 @@ export class OpenOnClickDirective implements AfterViewInit, OnDestroy {
     this.waiting = false;
     this.typeahead.hide();
   }
+
+  private get list(): HTMLElement | null {
+    return this.box?.querySelector<HTMLElement>('typeahead-container') ?? null;
+  }
+
+  private draw(): void {
+    const container = this.typeahead._container;
+    // Private in ngx-bootstrap, and the only way to reach the list's own check.
+    (container?.['changeDetectorRef'] as ChangeDetectorRef | undefined)?.detectChanges();
+  }
+
+  private drawRows(): void {
+    this.draw();
+    if (this.list) this.list.scrollTop = 0;
+  }
+
+  private readonly onKeyup = (event: KeyboardEvent): void => {
+    if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
+    this.draw();
+    const list = this.list;
+    const row = list?.querySelector<HTMLElement>('.dropdown-item.active');
+    if (!list || !row) return;
+    const end = row.offsetTop + row.offsetHeight;
+    if (row.offsetTop < list.scrollTop) list.scrollTop = row.offsetTop;
+    else if (end > list.scrollTop + list.clientHeight) list.scrollTop = end - list.clientHeight;
+  };
+
+  /** Dragging the list's scrollbar must not take the focus from the box: the party box resets its text on blur. */
+  private readonly onMousedown = (event: MouseEvent): void => {
+    if (event.target === this.list) event.preventDefault();
+  };
 
   private readonly onClick = (event: MouseEvent): void => {
     // Not the clicks on a chip's ×, the browse icon, or the list itself.
