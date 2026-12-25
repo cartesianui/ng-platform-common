@@ -127,7 +127,6 @@ export class LookupWidgetComponent<T> implements OnChanges, OnInit {
   }
 
   onSelect(match: TypeaheadMatch) {
-    console.log(match);
     if (this.formControl.valid) {
       const value = match?.value ?? null;
       let values = value.split(this.multiValueSeparator);

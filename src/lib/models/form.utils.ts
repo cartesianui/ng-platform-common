@@ -139,10 +139,7 @@ export function toFormGroup(
           entry?.opt?.validators ?? []
         );
       } catch (error) {
-        console.error(`[form.toFormGroup] Error creating control for field="${entry.key}"`, {
-          field: entry,
-          error
-        });
+        console.error(`[form.toFormGroup] Error creating control for field="${entry.key}"`, { error });
         formControls[entry.key] = new FormControl(entry.defaultValue ?? null, entry?.opt?.validators ?? []);
       }
     }
