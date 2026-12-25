@@ -23,7 +23,7 @@ import { SearchFieldDescriptor } from '../../../models/types';
 import { formatPrice } from '../../../helpers/currency.helpers';
 import { SelectControlComponent } from '../select-control.component';
 import { SelectableControlComponent } from '../selectable-control.component';
-import { PickListColumn, PickListRequest } from './pick-list.types';
+import { PickListColumn, PickListRequest, PickListSource } from './pick-list.types';
 import { asDisplayRow, asLookupRow, lookupIncludes, readPath } from './pick-list.rows';
 
 const PAGE_SIZE = 25;
@@ -81,6 +81,14 @@ export function openPickList(injector: Injector, request: PickListRequest): BsMo
         Already limited by this form:
         @for (limit of request.fixedLimits; track limit) {
           <span class="pl-limit"><i class="fa-solid fa-lock" aria-hidden="true"></i>{{ limit }}</span>
+        }
+      </div>
+    }
+
+    @if (request.lists; as lists) {
+      <div class="pl-lists" role="group" aria-label="List">
+        @for (list of lists; track list.url) {
+          <button type="button" [attr.aria-pressed]="list.url === request.url" (click)="showList(list)">{{ list.label }}</button>
         }
       </div>
     }
@@ -425,6 +433,26 @@ export function openPickList(injector: Injector, request: PickListRequest): BsMo
         padding: 2px 8px;
         border-radius: var(--ct-radius-xs);
         background: var(--ct-surface-3);
+      }
+
+      .pl-lists {
+        display: flex;
+        gap: 6px;
+        padding: 0 16px 10px;
+      }
+      .pl-lists button {
+        min-height: 34px;
+        padding: 0 14px;
+        border: 1px solid var(--ct-border);
+        border-radius: var(--ct-radius-xs);
+        background: var(--ct-surface);
+        color: var(--ct-text);
+      }
+      .pl-lists button[aria-pressed='true'] {
+        border-color: var(--ct-primary);
+        background: var(--ct-primary-soft);
+        color: var(--ct-primary);
+        font-weight: 600;
       }
 
       .pl-tools {
@@ -773,6 +801,7 @@ export function openPickList(injector: Injector, request: PickListRequest): BsMo
           display: none;
         }
         .pl-btn-plain,
+        .pl-lists button,
         .pl-search {
           min-height: 44px;
         }
@@ -831,17 +860,8 @@ export class PickListWindowComponent implements OnInit {
   private readonly typed$ = new Subject<void>();
 
   ngOnInit(): void {
-    const { definition, multi, current, optionField } = this.request;
-    this.plural = definition.plural ?? 'options';
-    this.title = multi ? `Add ${this.plural}` : `Select ${definition.singular ?? 'an option'}`;
-    this.columns = (definition.columns ?? []).filter((c) => !c.underName);
-    this.underColumns = (definition.columns ?? []).filter((c) => c.underName);
-    // A filter on a column the form fixes would replace the form's own limit (one clause per column).
-    const fixed = new Set([optionField, ...this.request.criteria('').wheres().map((w) => w.column)]);
-    this.filters = (definition.filters ?? []).filter((f) => !f.hidden && !fixed.has(f.key));
-    const widths = this.columns.map((c) => c.width ?? '120px');
-    this.grid = [...(multi ? ['22px'] : []), 'minmax(0, 1fr)', ...widths, ...(multi ? [] : ['22px'])].join(' ');
-    this.current.set(current);
+    this.prepareList();
+    this.current.set(this.request.current);
 
     this.load$
       .pipe(
@@ -862,6 +882,35 @@ export class PickListWindowComponent implements OnInit {
     // After ngx-bootstrap has put the focus on its container.
     const timer = setTimeout(() => this.searchInput.nativeElement.focus());
     this.destroyRef.onDestroy(() => clearTimeout(timer));
+  }
+
+  /** Words, columns and filters of the list shown. */
+  private prepareList(): void {
+    const { definition, lists, multi, optionField } = this.request;
+    this.plural = definition.plural ?? 'options';
+    const singular = lists ? lists.map((l) => l.definition.singular ?? l.label).join(' or ') : definition.singular;
+    this.title = multi ? `Add ${this.plural}` : `Select ${singular ?? 'an option'}`;
+    this.columns = (definition.columns ?? []).filter((c) => !c.underName);
+    this.underColumns = (definition.columns ?? []).filter((c) => c.underName);
+    // A filter on a column the form fixes would replace the form's own limit (one clause per column).
+    const fixed = new Set([optionField, ...this.request.criteria('').wheres().map((w) => w.column)]);
+    this.filters = (definition.filters ?? []).filter((f) => !f.hidden && !fixed.has(f.key));
+    const widths = this.columns.map((c) => c.width ?? '120px');
+    this.grid = [...(multi ? ['22px'] : []), 'minmax(0, 1fr)', ...widths, ...(multi ? [] : ['22px'])].join(' ');
+  }
+
+  protected showList(list: PickListSource): void {
+    if (list.url === this.request.url) return;
+    const { label, ...own } = list;
+    this.request = { ...this.request, ...own };
+    this.prepareList();
+    this.filterValues.set({});
+    // A row of the other list must not be picked as one of this list, not even after a failed load.
+    this.rows.set([]);
+    this.total.set(0);
+    this.failure.set(null);
+    this.goTo(1);
+    this.searchInput.nativeElement.focus();
   }
 
   // --- Loading ---
@@ -1054,7 +1103,8 @@ export class PickListWindowComponent implements OnInit {
     this.request.clear();
     this.current.set(null);
     this.rows.update((rows) => rows.map((row) => ({ ...row, current: false })));
-    this.request = { ...this.request, chosen: [] };
+    const lists = this.request.lists?.map((list) => ({ ...list, chosen: [] }));
+    this.request = { ...this.request, chosen: [], lists };
     this.searchInput.nativeElement.focus();
   }
 

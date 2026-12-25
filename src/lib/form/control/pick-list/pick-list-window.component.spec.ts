@@ -6,6 +6,7 @@ import { FormControl, FormsModule, ReactiveFormsModule, Validators } from '@angu
 import { NoopAnimationsModule } from '@angular/platform-browser/animations';
 import { ModalModule } from 'ngx-bootstrap/modal';
 import { AppConfig, KeyFormats } from '@cartesianui/platform-core';
+import { PartySelectControlComponent, PartySelection } from '../party-select-control.component';
 import { SelectableControlComponent } from '../selectable-control.component';
 import { asLookupRow } from './pick-list.rows';
 
@@ -42,6 +43,15 @@ class HostComponent {
   ignoreOptions: any[] = [];
   control = new FormControl<any>(null);
   log: [string, any][] = [];
+}
+
+@Component({
+  standalone: true,
+  imports: [PartySelectControlComponent],
+  template: `<party-select-control [partyType]="party?.type" [partyId]="party?.id" (selected)="party = $event"></party-select-control>`
+})
+class PartyHostComponent {
+  party: PartySelection | null = null;
 }
 
 /** A row of the normal product listing, as the API sends it. */
@@ -170,6 +180,29 @@ describe('the pick-list window of a select box', () => {
       await create({ control });
       fixture.detectChanges();
       expect(icon()!.disabled).toBeTrue();
+    });
+
+    it('is small in a low box, and leaves a narrow box to its text', async () => {
+      await create();
+      const box = fixture.nativeElement.querySelector('.lookup-input-wrapper') as HTMLElement;
+      box.style.boxSizing = 'border-box';
+      const resize = async (width: number, height: number) => {
+        box.style.setProperty('width', `${width}px`, 'important');
+        box.style.setProperty('min-height', '0', 'important');
+        box.style.setProperty('height', `${height}px`, 'important');
+        await pause(60);
+        fixture.detectChanges();
+      };
+      await resize(300, 44);
+      expect(icon()!.classList).not.toContain('browse-btn--small');
+      expect(box.style.paddingInlineEnd).toBe('38px');
+      await resize(300, 32);
+      expect(icon()!.offsetWidth).toBe(28);
+      await resize(95, 44);
+      expect(icon()).toBeNull();
+      expect(box.style.paddingInlineEnd).toBe('');
+      await resize(300, 44);
+      expect(icon()).not.toBeNull();
     });
 
     it('does not take the focus from the input on press', async () => {
@@ -361,6 +394,27 @@ describe('the pick-list window of a select box', () => {
     await settle();
     expect(win()!.querySelector('[role=alert]')!.textContent).toContain("You don't have access to the list of products");
     expect(button('Try again')).toBeDefined();
+  });
+
+  it('switches between the lists of a party box, and reports the type of the list picked from', async () => {
+    const parties = TestBed.createComponent(PartyHostComponent);
+    fixture = parties as any;
+    parties.detectChanges();
+    await pause(5);
+    await open();
+    expect(win()!.querySelector('.pl-title')!.textContent).toBe('Select customer or vendor');
+    const first = await answer(page([{ id: 'same-id', name: 'Sample Shop' }]));
+    expect(first.request.url).toContain('/customers');
+    button('Vendors').click();
+    await settle();
+    expect(options().length).toBe(0);
+    const second = await answer(page([{ id: 'same-id', name: 'Sample Shop' }]));
+    expect(second.request.url).toContain('/vendors');
+    options()[0].click();
+    await until(() => !win(), 'the window to close');
+    await settle();
+    expect(parties.componentInstance.party).toEqual({ type: 'vendor', id: 'same-id', name: 'Sample Shop' });
+    expect((parties.nativeElement.querySelector('input') as HTMLInputElement).value).toBe('Sample Shop · Vendor');
   });
 
   it('closes on Escape without the window below hearing it', async () => {

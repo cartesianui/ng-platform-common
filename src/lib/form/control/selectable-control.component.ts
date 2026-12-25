@@ -31,7 +31,6 @@ import {
 } from '@angular/forms';
 import { CommonModule } from '@angular/common';
 import { HttpClient, HttpClientModule } from '@angular/common/http';
-import { BsModalRef } from 'ngx-bootstrap/modal';
 import { TypeaheadDirective, TypeaheadModule } from 'ngx-bootstrap/typeahead';
 import {
   Observable,
@@ -45,7 +44,6 @@ import {
   of,
   shareReplay,
   switchMap,
-  take,
   tap,
   throwError
 } from 'rxjs';
@@ -55,11 +53,12 @@ import { FixedPopupPositionDirective } from '../../directives';
 import { SearchFieldDescriptor } from '../../models/types';
 import { PickListColumn, PickListRequest } from './pick-list/pick-list.types';
 import { fixedLimitsInWords, pickListDefinition } from './pick-list/pick-list.registry';
+import { PickListButtonComponent } from './pick-list/pick-list-button.component';
 
 @Component({
   selector: 'selectable-control',
   standalone: true,
-  imports: [CommonModule, ReactiveFormsModule, TypeaheadModule, HttpClientModule, FixedPopupPositionDirective],
+  imports: [CommonModule, ReactiveFormsModule, TypeaheadModule, HttpClientModule, FixedPopupPositionDirective, PickListButtonComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   providers: [
     {
@@ -72,7 +71,6 @@ import { fixedLimitsInWords, pickListDefinition } from './pick-list/pick-list.re
     <div class="selectable-control">
       <div
         class="lookup-input-wrapper form-control d-flex flex-wrap align-items-center"
-        [class.has-browse]="showBrowse()"
         [attr.readonly]="readonly() ? true : null"
         (click)="!readonly() && focusInput()"
       >
@@ -106,21 +104,14 @@ import { fixedLimitsInWords, pickListDefinition } from './pick-list/pick-list.re
           {{ getOptionLabel(computedValues()[0]) }}
         </span>
 
-        <!-- mousedown is swallowed so the input keeps its focus until the window opens. -->
-        <button
+        <pick-list-button
           *ngIf="showBrowse()"
-          #browseButton
-          type="button"
-          class="browse-btn"
-          title="Browse list"
-          aria-haspopup="dialog"
-          [attr.aria-label]="'Browse ' + listDefinition().plural"
+          [request]="browseRequest"
+          [plural]="listDefinition().plural ?? 'options'"
           [disabled]="searchControl.disabled"
-          (mousedown)="$event.preventDefault()"
-          (click)="$event.stopPropagation(); openBrowse()"
-        >
-          <i class="fa-solid fa-list" aria-hidden="true"></i>
-        </button>
+          (opening)="closeDropdown()"
+          (failed)="loadError.set($event)"
+        ></pick-list-button>
       </div>
 
       <!--
@@ -213,37 +204,6 @@ import { fixedLimitsInWords, pickListDefinition } from './pick-list/pick-list.re
         background-color: var(--cui-secondary-bg);
       }
 
-      /* Room for the browse button. Some order lines set their own inline padding from outside. */
-      .lookup-input-wrapper.has-browse {
-        padding-inline-end: 38px !important;
-      }
-      .browse-btn {
-        position: absolute;
-        inset-block-start: 0;
-        inset-inline-end: 2px;
-        width: 34px;
-        height: min(42px, 100%);
-        display: grid;
-        place-items: center;
-        padding: 0;
-        border: 0;
-        border-radius: var(--ct-radius-xs);
-        background: transparent;
-        color: var(--ct-text-muted);
-        cursor: pointer;
-      }
-      .browse-btn:hover:not(:disabled) {
-        color: var(--ct-primary);
-      }
-      .browse-btn:focus-visible {
-        outline: 2px solid var(--ct-primary);
-        outline-offset: -2px;
-      }
-      .browse-btn:disabled {
-        opacity: 0.5;
-        cursor: not-allowed;
-      }
-
       .readonly-text {
         color: var(--ct-text-muted);
       }
@@ -262,7 +222,6 @@ import { fixedLimitsInWords, pickListDefinition } from './pick-list/pick-list.re
 })
 export class SelectableControlComponent<T = any> implements OnDestroy, AfterViewInit, ControlValueAccessor {
   @ViewChild('inputRef') inputRef!: ElementRef<HTMLInputElement>;
-  @ViewChild('browseButton') private browseButton?: ElementRef<HTMLButtonElement>;
   @ViewChild(TypeaheadDirective) private typeahead?: TypeaheadDirective;
   protected injector = inject(Injector);
   protected renderer = inject(Renderer2);
@@ -873,36 +832,12 @@ export class SelectableControlComponent<T = any> implements OnDestroy, AfterView
   private readonly listUrl = computed(() => this.optionsUrl() ?? this.url());
   protected readonly showBrowse = computed(() => this.browse() && !this.readonly() && !!this.listUrl());
   protected readonly listDefinition = computed(() => pickListDefinition(this.listUrl() ?? ''));
-  private browseRef: BsModalRef | null = null;
-  private browseOpening = false;
 
   closeDropdown(): void {
     this.typeahead?.hide();
   }
 
-  async openBrowse(): Promise<void> {
-    if (this.browseOpening || this.browseRef || !this.showBrowse() || this.searchControl.disabled) return;
-    this.closeDropdown();
-    this.browseOpening = true;
-    try {
-      const { openPickList } = await import('./pick-list/pick-list-window.component');
-      if (this.destroyed) return;
-      const ref = openPickList(this.injector, this.browseRequest());
-      this.browseRef = ref;
-      ref.onHidden?.pipe(take(1)).subscribe(() => {
-        this.browseRef = null;
-        if (!this.destroyed) this.browseButton?.nativeElement.focus();
-      });
-    } catch (error) {
-      // The window's code is fetched on the first click; offline, that fetch fails.
-      console.error('[selectable-control] the list window did not open', error);
-      this.loadError.set('Could not open the list. Please try again.');
-    } finally {
-      this.browseOpening = false;
-    }
-  }
-
-  private browseRequest(): PickListRequest {
+  protected readonly browseRequest = (): PickListRequest => {
     const url = this.listUrl()!;
     const registered = this.listDefinition();
     // OR-joined clauses only ever widen a result, so a filter on top would add rows instead of narrowing them.
@@ -930,7 +865,7 @@ export class SelectableControlComponent<T = any> implements OnDestroy, AfterView
       // The same path as emptying the text by hand.
       clear: () => this.searchControl.setValue('')
     };
-  }
+  };
 
   private isRequired(): boolean {
     const control = this.ngControl?.control;
@@ -1331,7 +1266,6 @@ export class SelectableControlComponent<T = any> implements OnDestroy, AfterView
   ngOnDestroy(): void {
     // Set BEFORE the rest so any already-queued deferred callback bails out.
     this.destroyed = true;
-    this.browseRef?.hide();
 
     // Cancel work deferred with setTimeout. Several paths defer signal writes
     // and output emissions by a tick to avoid
