@@ -50,11 +50,17 @@ import {
 import { AppConfig, ObjectUtils, RequestCriteria, unwrapFractalData } from '@cartesianui/platform-core';
 import { isUuid, isValidInteger } from '../../helpers';;
 import { FixedPopupPositionDirective } from '../../directives';
+import { SearchFieldDescriptor } from '../../models/types';
+import { PickListColumn, PickListRequest } from './pick-list/pick-list.types';
+import { fixedLimitsInWords, pickListDefinition } from './pick-list/pick-list.registry';
+import { PickListButtonComponent } from './pick-list/pick-list-button.component';
+import { firstRows } from './pick-list/pick-list.rows';
+import { OpenOnClickDirective } from './open-on-click.directive';
 
 @Component({
   selector: 'selectable-control',
   standalone: true,
-  imports: [CommonModule, ReactiveFormsModule, TypeaheadModule, HttpClientModule, FixedPopupPositionDirective],
+  imports: [CommonModule, ReactiveFormsModule, TypeaheadModule, HttpClientModule, FixedPopupPositionDirective, OpenOnClickDirective, PickListButtonComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   providers: [
     {
@@ -92,6 +98,7 @@ import { FixedPopupPositionDirective } from '../../directives';
           [typeahead]="this.url() || this.optionsUrl() ? items$ : items()"
           [typeaheadOptionField]="displayField() ?? optionField()"
           (typeaheadOnSelect)="onSelect($event.item)"
+          [openOnClick]="mayOpen"
           [formControl]="searchControl"
           (blur)="handleBlur()"
           autocomplete="off"
@@ -99,6 +106,15 @@ import { FixedPopupPositionDirective } from '../../directives';
         <span *ngIf="readonly() && !multi() && computedValues()?.length" class="readonly-text">
           {{ getOptionLabel(computedValues()[0]) }}
         </span>
+
+        <pick-list-button
+          *ngIf="showBrowse()"
+          [request]="browseRequest"
+          [plural]="listDefinition().plural ?? 'options'"
+          [disabled]="searchControl.disabled"
+          (opening)="closeDropdown()"
+          (failed)="loadError.set($event)"
+        ></pick-list-button>
       </div>
 
       <!--
@@ -209,6 +225,7 @@ import { FixedPopupPositionDirective } from '../../directives';
 })
 export class SelectableControlComponent<T = any> implements OnDestroy, AfterViewInit, ControlValueAccessor {
   @ViewChild('inputRef') inputRef!: ElementRef<HTMLInputElement>;
+  @ViewChild(OpenOnClickDirective) private opener?: OpenOnClickDirective;
   protected injector = inject(Injector);
   protected renderer = inject(Renderer2);
   protected cdr = inject(ChangeDetectorRef);
@@ -282,6 +299,13 @@ export class SelectableControlComponent<T = any> implements OnDestroy, AfterView
    * default to match caller intent.
    */
   searchJoin = input<'and' | 'or'>('and');
+
+  /** The icon that opens the list in a window. Only a box fed by the API ever has it; `false` turns it off. */
+  browse = input(true);
+  /** Columns for the window, when this form needs others than the list's registered ones. */
+  browseColumns = input<PickListColumn[] | null>(null);
+  /** Filters for the window, likewise. Each key must be searchable on the API. */
+  browseFilters = input<SearchFieldDescriptor[] | null>(null);
 
   // --- Two-way bound model (keys) ---
   value = model<T[keyof T][] | T[keyof T] | null>(null);
@@ -394,6 +418,8 @@ export class SelectableControlComponent<T = any> implements OnDestroy, AfterView
           observer.next(this.searchControl.getRawValue());
         }).pipe(
           switchMap((query: string) => {
+            const opening = !!this.opener?.begin(query);
+            if (opening) return this.opener!.deliver(this.firstPage(urlValue));
             if (!query) return of([]);
             // Build the request through `RequestCriteria` so we go through
             // ONE Prettus param builder (formerly inline; the duplication
@@ -443,14 +469,9 @@ export class SelectableControlComponent<T = any> implements OnDestroy, AfterView
                     // `loadError`. The interceptor rethrows either a
                     // CartesianResponse or an HttpResponse clone; both carry
                     // `status`.
-                    const status = err?.status ?? err?.statusCode ?? null;
                     this.defer(() => {
                       this.items.set([]);
-                      this.loadError.set(
-                        status === 403
-                          ? 'You do not have permission to view these options.'
-                          : 'Could not load options. Please try again.'
-                      );
+                      this.loadError.set(this.whyNotLoaded(err));
                     });
                     this.cdr.markForCheck();
                   }
@@ -782,9 +803,39 @@ export class SelectableControlComponent<T = any> implements OnDestroy, AfterView
     );
   }
 
+  // --- Opening the dropdown by a click ---
+  /** The empty text is not enough: chips, and a value whose name is still being read, are values too. */
+  protected readonly mayOpen = (): boolean =>
+    !!this.listUrl() && ![...this.toArray(this.value()), ...this.toArray(this.pendingRawValue)].some((v) => v !== '');
+
+  /**
+   * The rows of a dropdown opened by a click. They do not go into `items`: that signal decides how a value the form
+   * sets later is resolved, and looking at a list must not change that. A picked row is added in `onSelect`.
+   */
+  private firstPage(url: string): Observable<T[]> {
+    const orderBy = this.listDefinition().orderBy ?? this.optionField();
+    return firstRows(this.http, url, this.buildPickerCriteria(''), orderBy).pipe(
+      tap(() => this.defer(() => this.loadError.set(null))),
+      catchError((err) => {
+        this.defer(() => this.loadError.set(this.whyNotLoaded(err)));
+        return of([]);
+      })
+    );
+  }
+
+  private whyNotLoaded(err: any): string {
+    return (err?.status ?? err?.statusCode) === 403
+      ? 'You do not have permission to view these options.'
+      : 'Could not load options. Please try again.';
+  }
+
   // --- Selection logic ---
   onSelect(item: T) {
     const key = this.getOptionKey(item);
+    // `setValue` resolves the picked object from `items`; a row of a clicked-open list is not there yet, or only as an older copy.
+    if (this.listUrl() && !this.items().includes(item)) {
+      this.items.update((items) => [item, ...items.filter((i) => !this.keysEqual(this.getOptionKey(i), key))]);
+    }
     // current keys array
     const currentKeys = this.toArray(this.value()) as any[];
 
@@ -805,6 +856,78 @@ export class SelectableControlComponent<T = any> implements OnDestroy, AfterView
     const filteredKeys = this.toArray(this.value()).filter((id) => id !== key);
     const valueToSet = this.multi() ? filteredKeys : null;
     this.setValue(valueToSet);
+  }
+
+  // --- The pick-list window ---
+  private readonly listUrl = computed(() => this.optionsUrl() ?? this.url());
+  protected readonly showBrowse = computed(() => this.browse() && !this.readonly() && !!this.listUrl());
+  protected readonly listDefinition = computed(() => pickListDefinition(this.listUrl() ?? ''));
+
+  closeDropdown(): void {
+    this.opener?.close();
+  }
+
+  protected readonly browseRequest = (): PickListRequest => {
+    const url = this.listUrl()!;
+    const registered = this.listDefinition();
+    // OR-joined clauses only ever widen a result, so a filter on top would add rows instead of narrowing them.
+    const narrows = !this.searchFields()?.length && this.searchJoin() === 'and';
+    const selected = this.computedValues();
+    return {
+      http: this.http,
+      url,
+      criteria: (query) => this.buildPickerCriteria(query),
+      definition: {
+        ...registered,
+        columns: this.browseColumns() ?? registered.columns,
+        filters: narrows ? (this.browseFilters() ?? registered.filters) : []
+      },
+      multi: this.multi(),
+      optionField: this.optionField(),
+      fixedLimits: fixedLimitsInWords(url, narrows ? this.searchParams() : null, registered.plural ?? 'options'),
+      keyOf: (item) => this.getOptionKey(item),
+      labelOf: (item) => String(this.getOptionLabel(item)),
+      chosen: this.toArray(this.value()),
+      ignored: (this.ignoreOptions() ?? []).map((item) => this.getOptionKey(item) ?? item),
+      current: !this.multi() && selected.length ? String(this.getOptionLabel(selected[0])) : null,
+      clearable: !this.isRequired(),
+      pick: (items) => this.takePicked(items),
+      // The same path as emptying the text by hand.
+      clear: () => this.searchControl.setValue('')
+    };
+  };
+
+  private isRequired(): boolean {
+    const control = this.ngControl?.control;
+    if (!control) return false;
+    if (control.hasValidator(Validators.required)) return true;
+    try {
+      // The `required` attribute and composed validators cannot be recognised by reference; ask them.
+      return !!control.validator?.(new FormControl(null))?.['required'];
+    } catch {
+      return false; // a validator that needs its form around it
+    }
+  }
+
+  /** Rows picked in the window end where a dropdown pick ends: the text, then `setValue`. */
+  private takePicked(picked: T[]): void {
+    if (!picked.length) return;
+    const isPicked = (item: T) => picked.some((p) => this.keysEqual(this.getOptionKey(p), this.getOptionKey(item)));
+    // `setValue` resolves the entity from `items`, which a search fills; the window's rows go in the same way.
+    this.items.update((items) => [...picked, ...items.filter((item) => !isPicked(item))]);
+    this.pendingRawValue = null;
+    this.loadError.set(null);
+
+    if (!this.multi()) {
+      this.searchControl.setValue(this.getOptionLabel(picked[0]));
+      this.onSelect(picked[0]);
+      return;
+    }
+    // All keys at once: `onSelect` per row would read a value that is only written on the next tick.
+    const current = this.toArray(this.value());
+    const added = picked.map((item) => this.getOptionKey(item)).filter((key) => !current.some((k) => this.keysEqual(k, key)));
+    if (added.length) this.setValue([...current, ...added]);
+    this.searchControl.patchValue('', { emitEvent: false });
   }
 
   // --- Core value propagation ---

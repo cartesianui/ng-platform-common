@@ -1,5 +1,10 @@
 import { AfterViewInit, Directive, ElementRef, OnDestroy, Renderer2, RendererStyleFlags2 } from '@angular/core';
 
+/** Suggestion lists, in px. */
+const MAX_LIST_HEIGHT = 320;
+const MIN_LIST_HEIGHT = 120;
+const SCREEN_EDGE = 8;
+
 /**
  * Applies automatically to every `bsDatepicker`/`typeahead` trigger app-wide
  * (matches by attribute presence — no per-template opt-in needed) to fix
@@ -64,7 +69,18 @@ export class FixedPopupPositionDirective implements AfterViewInit, OnDestroy {
     const reposition = () => {
       const rect = this.el.nativeElement.getBoundingClientRect();
       this.renderer.setStyle(popup, 'position', 'fixed', important);
-      this.renderer.setStyle(popup, 'top', `${rect.bottom + 2}px`, important);
+      let above = false;
+      if (isTypeahead) {
+        // A long list scrolls inside itself and never runs off the screen. It drops down as everywhere,
+        // unless hardly any row fits there and there is more room above.
+        const below = window.innerHeight - rect.bottom - 2 - SCREEN_EDGE;
+        const over = rect.top - 2 - SCREEN_EDGE;
+        above = below < MIN_LIST_HEIGHT && over > below;
+        this.renderer.setStyle(popup, 'max-height', `${Math.max(0, Math.min(MAX_LIST_HEIGHT, above ? over : below))}px`, important);
+        this.renderer.setStyle(popup, 'overflow-y', 'auto', important);
+      }
+      this.renderer.setStyle(popup, 'top', above ? 'auto' : `${rect.bottom + 2}px`, important);
+      this.renderer.setStyle(popup, 'bottom', above ? `${window.innerHeight - rect.top + 2}px` : 'auto', important);
       this.renderer.setStyle(popup, 'left', `${rect.left}px`, important);
       if (isTypeahead) {
         // At least the trigger's width, but as wide as the suggestions need (owner: in a narrow
