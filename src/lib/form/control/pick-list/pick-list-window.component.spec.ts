@@ -4,6 +4,7 @@ import { ApplicationRef, Component, ViewChild } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { FormControl, FormsModule, ReactiveFormsModule, Validators } from '@angular/forms';
 import { NoopAnimationsModule } from '@angular/platform-browser/animations';
+import { ModalModule } from 'ngx-bootstrap/modal';
 import { AppConfig, KeyFormats } from '@cartesianui/platform-core';
 import { SelectableControlComponent } from '../selectable-control.component';
 import { asLookupRow } from './pick-list.rows';
@@ -74,7 +75,8 @@ describe('the pick-list window of a select box', () => {
     AppConfig.keysFormatAPI = KeyFormats.SNAKE;
     AppConfig.keysFormatAPP = KeyFormats.CAMEL;
     TestBed.configureTestingModule({
-      imports: [HostComponent, NoopAnimationsModule],
+      // As every app does in its main.ts: ngx-bootstrap's modal service cannot be built from the platform injector alone.
+      imports: [HostComponent, NoopAnimationsModule, ModalModule.forRoot()],
       providers: [provideHttpClient(), provideHttpClientTesting()]
     });
     // The control imports HttpClientModule itself, which would bring a real client past the test one.
@@ -210,6 +212,14 @@ describe('the pick-list window of a select box', () => {
     await open();
     await answer(page([row(1)]));
     expect(button('Filters')).toBeUndefined();
+  });
+
+  it('shows the plain stock, and says when there is none', async () => {
+    await create();
+    await open();
+    await answer(page([row(3), { ...row(4), stock: { data: { total_quantity: 0 } } }]));
+    expect(options().map((o) => Array.from(o.querySelectorAll('.pl-cell')).pop()!.textContent!.trim())).toEqual(['3', 'Out of stock']);
+    expect(win()!.querySelectorAll('.pl-tag--out').length).toBe(1);
   });
 
   it('narrows by a filter', async () => {

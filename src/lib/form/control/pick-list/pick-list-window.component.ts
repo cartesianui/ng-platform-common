@@ -27,7 +27,6 @@ import { PickListColumn, PickListRequest } from './pick-list.types';
 import { asDisplayRow, asLookupRow, lookupIncludes, readPath } from './pick-list.rows';
 
 const PAGE_SIZE = 25;
-const LOW_STOCK = 20;
 let nextId = 1;
 
 interface PickRow {
@@ -36,7 +35,7 @@ interface PickRow {
   /** What the box receives: the same shape as a dropdown item. */
   item: any;
   under: string;
-  cells: { text: string; tone: '' | 'ok' | 'low' | 'out'; end: boolean }[];
+  cells: { text: string; out: boolean; end: boolean }[];
   /** Everything beside the name on one line, for a phone. */
   summary: string;
   added: boolean;
@@ -227,8 +226,8 @@ export function openPickList(injector: Injector, request: PickListRequest): BsMo
               </div>
               @for (cell of row.cells; track $index) {
                 <div class="pl-cell" [class.pl-end]="cell.end">
-                  @if (cell.tone) {
-                    <span [class]="'pl-tag pl-tag--' + cell.tone">{{ cell.text }}</span>
+                  @if (cell.out) {
+                    <span class="pl-tag pl-tag--out">{{ cell.text }}</span>
                   } @else {
                     {{ cell.text }}
                   }
@@ -619,14 +618,6 @@ export function openPickList(injector: Injector, request: PickListRequest): BsMo
         font-size: 0.7rem;
         font-weight: 400;
       }
-      .pl-tag--ok {
-        background: var(--ct-success-soft);
-        color: var(--ct-success);
-      }
-      .pl-tag--low {
-        background: var(--ct-warning-soft);
-        color: var(--ct-warning);
-      }
       .pl-tag--out {
         background: var(--ct-danger-soft);
         color: var(--ct-danger);
@@ -946,7 +937,8 @@ export class PickListWindowComponent implements OnInit {
       item,
       under,
       cells,
-      summary: [under, ...cells.map((c) => c.text)].filter(Boolean).join(' · '),
+      // A bare quantity needs its heading here: a phone shows no column header.
+      summary: [under, ...cells.map((c, i) => (this.columns[i].format === 'stock' && !c.out && c.text ? `${this.columns[i].label} ${c.text}` : c.text))].filter(Boolean).join(' · '),
       added: multi && isChosen,
       current: !multi && isChosen
     };
@@ -955,19 +947,18 @@ export class PickListWindowComponent implements OnInit {
   private cell(column: PickListColumn, row: any): PickRow['cells'][number] {
     const value = readPath(row, column.key);
     const end = this.isNumber(column);
-    if (value === null || value === '') return { text: '', tone: '', end };
+    if (value === null || value === '') return { text: '', out: false, end };
     switch (column.format) {
       case 'money':
-        return { text: formatPrice(value), tone: '', end };
+        return { text: formatPrice(value), out: false, end };
       case 'date':
-        return { text: String(DatetimeService.fromISO(value, DateFormat.SHORT) ?? ''), tone: '', end };
+        return { text: String(DatetimeService.fromISO(value, DateFormat.SHORT) ?? ''), out: false, end };
       case 'stock': {
         const quantity = Number(value);
-        if (quantity <= 0) return { text: 'Out of stock', tone: 'out', end };
-        return { text: `${quantity.toLocaleString()} in stock`, tone: quantity < LOW_STOCK ? 'low' : 'ok', end };
+        return quantity > 0 ? { text: quantity.toLocaleString(), out: false, end } : { text: 'Out of stock', out: true, end };
       }
       default:
-        return { text: String(value), tone: '', end };
+        return { text: String(value), out: false, end };
     }
   }
 

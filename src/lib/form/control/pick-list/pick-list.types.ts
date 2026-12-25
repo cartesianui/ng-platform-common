@@ -7,7 +7,7 @@ export interface PickListColumn {
   /** Path in the listing row, camelCase, dots for an included relation: `product.category.name`. */
   key: string;
   label: string;
-  /** `stock` is a quantity shown as a tag: green, amber when low, red at zero. Default `text`. */
+  /** `stock` is a plain quantity, or a red "Out of stock" at zero or less. Default `text`. */
   format?: 'text' | 'money' | 'date' | 'stock';
   /** CSS grid width. Default `120px`. */
   width?: string;

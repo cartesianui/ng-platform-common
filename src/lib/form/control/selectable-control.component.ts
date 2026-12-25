@@ -890,8 +890,9 @@ export class SelectableControlComponent<T = any> implements OnDestroy, AfterView
         this.browseRef = null;
         if (!this.destroyed) this.browseButton?.nativeElement.focus();
       });
-    } catch {
+    } catch (error) {
       // The window's code is fetched on the first click; offline, that fetch fails.
+      console.error('[selectable-control] the list window did not open', error);
       this.loadError.set('Could not open the list. Please try again.');
     } finally {
       this.browseOpening = false;
