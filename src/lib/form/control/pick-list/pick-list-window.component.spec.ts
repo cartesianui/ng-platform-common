@@ -433,6 +433,160 @@ describe('the pick-list window of a select box', () => {
   });
 });
 
+describe('opening the dropdown by a click', () => {
+  let fixture: ComponentFixture<HostComponent>;
+  let host: HostComponent;
+  let http: HttpTestingController;
+  const formats = { api: AppConfig.keysFormatAPI, app: AppConfig.keysFormatAPP };
+
+  beforeEach(() => {
+    AppConfig.keysFormatAPI = KeyFormats.SNAKE;
+    AppConfig.keysFormatAPP = KeyFormats.CAMEL;
+    TestBed.configureTestingModule({
+      imports: [HostComponent, NoopAnimationsModule, ModalModule.forRoot()],
+      providers: [provideHttpClient(), provideHttpClientTesting()]
+    });
+    TestBed.overrideComponent(SelectableControlComponent, { remove: { imports: [HttpClientModule] } });
+    http = TestBed.inject(HttpTestingController);
+  });
+  afterEach(() => {
+    fixture.destroy();
+    AppConfig.keysFormatAPI = formats.api;
+    AppConfig.keysFormatAPP = formats.app;
+  });
+
+  const settle = async () => {
+    fixture.detectChanges();
+    await new Promise((done) => setTimeout(done, 20));
+    fixture.detectChanges();
+  };
+  const input = () => fixture.nativeElement.querySelector('input') as HTMLInputElement;
+  const list = () => Array.from(fixture.nativeElement.querySelectorAll('typeahead-container .dropdown-item')) as HTMLElement[];
+  const requests = () => http.match(() => true);
+  const press = (key: string) => {
+    const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true });
+    input().dispatchEvent(event);
+    input().dispatchEvent(new KeyboardEvent('keyup', { key, bubbles: true }));
+    return event;
+  };
+  /** What a mouse does: focus on press, click on release. */
+  const click = async () => {
+    input().focus();
+    input().click();
+    await settle();
+  };
+
+  async function create(setup: Partial<HostComponent> = {}): Promise<void> {
+    fixture = TestBed.createComponent(HostComponent);
+    host = fixture.componentInstance;
+    Object.assign(host, setup);
+    await settle();
+  }
+
+  it('asks for nothing when the form loads or on Tab focus, and once on a click', async () => {
+    await create();
+    expect(requests().length).toBe(0);
+    input().focus();
+    await settle();
+    expect(requests().length).toBe(0);
+
+    await click();
+    await click();
+    const sent = requests();
+    expect(sent.length).toBe(1);
+    const { params } = sent[0].request;
+    expect(params.has('output')).toBeFalse();
+    expect(params.get('limit')).toBe('20');
+    expect(params.has('search')).toBeFalse();
+    sent[0].flush(page([row(1), row(2)]));
+    await settle();
+    expect(list().length).toBe(2);
+
+    await click();
+    expect(requests().length).toBe(0);
+  });
+
+  it('picks from it what a typed search gives', async () => {
+    await create();
+    await click();
+    requests()[0].flush(page([row(1), row(2)]));
+    await settle();
+    list()[1].click();
+    await settle();
+    expect(host.control.value).toBe('id-2');
+    expect(host.log.filter(([name]) => name === 'entity').pop()![1]).toEqual(lookup(2));
+    // The box has a value now.
+    await click();
+    expect(requests().length).toBe(0);
+  });
+
+  it('picks nothing on Tab or Enter unless a row was chosen with the arrows', async () => {
+    await create();
+    const open = async () => {
+      await click();
+      requests()[0].flush(page([row(1), row(2)]));
+      await settle();
+    };
+    await open();
+    expect(press('Tab').defaultPrevented).toBeFalse();
+    await settle();
+    expect(list().length).toBe(0);
+    await open();
+    expect(press('Enter').defaultPrevented).toBeTrue();
+    await settle();
+    expect(host.control.value).toBeNull();
+    await open();
+    press('ArrowDown');
+    press('Enter');
+    await settle();
+    expect(host.control.value).toBe('id-1');
+  });
+
+  it('closes on Escape without the form around it hearing it', async () => {
+    await create();
+    await click();
+    requests()[0].flush(page([row(1)]));
+    await settle();
+    const around = jasmine.createSpy('an offcanvas');
+    document.addEventListener('keydown', around);
+    press('Escape');
+    document.removeEventListener('keydown', around);
+    await settle();
+    expect(around).not.toHaveBeenCalled();
+    expect(list().length).toBe(0);
+  });
+
+  it('does not take the focus back when the user has moved on', async () => {
+    await create();
+    await click();
+    input().blur();
+    requests()[0].flush(page([row(1)]));
+    await settle();
+    expect(list().length).toBe(0);
+    expect(document.activeElement).not.toBe(input());
+  });
+
+  it('does not change how a value set later is read', async () => {
+    await create();
+    await click();
+    requests()[0].flush(page([row(1)]));
+    await settle();
+    host.control.setValue('00000000-0000-4000-8000-000000000009');
+    await settle();
+    expect(requests().map((r) => r.request.url).join()).toContain('/product-skus/00000000-0000-4000-8000-000000000009');
+  });
+
+  it('says why it could not open, and asks again on the next click', async () => {
+    await create();
+    await click();
+    requests()[0].flush({}, { status: 403, statusText: 'Forbidden' });
+    await settle();
+    expect(fixture.nativeElement.querySelector('.lookup-error').textContent).toContain('You do not have permission');
+    await click();
+    expect(requests().length).toBe(1);
+  });
+});
+
 describe('asLookupRow', () => {
   beforeEach(() => {
     AppConfig.keysFormatAPI = KeyFormats.SNAKE;

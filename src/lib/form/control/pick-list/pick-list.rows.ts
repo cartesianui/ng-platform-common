@@ -1,4 +1,6 @@
-import { AppConfig, ObjectUtils, unwrapFractalData } from '@cartesianui/platform-core';
+import { HttpClient, HttpContext } from '@angular/common/http';
+import { Observable, map } from 'rxjs';
+import { AppConfig, ObjectUtils, RequestCriteria, SKIP_ERROR_TOAST, unwrapFractalData } from '@cartesianui/platform-core';
 
 const convert = (): boolean => AppConfig.keysFormatAPI !== AppConfig.keysFormatAPP;
 const toApi = (key: string): string => (convert() ? ObjectUtils.convertKey(key, AppConfig.keysFormatAPP, AppConfig.keysFormatAPI) : key);
@@ -35,6 +37,32 @@ export function asLookupRow(raw: any, columns: string[], boxIncludes: string[], 
     row[column] = extra.reduce((value, path) => without(value, path.split('.').slice(1)), unwrap(raw?.[column] ?? null));
   }
   return toApp(row);
+}
+
+/** As many rows as ngx-bootstrap shows in a dropdown. */
+const DROPDOWN_ROWS = 20;
+
+/**
+ * The first rows of a box's list, for a dropdown opened without typing. `lookup` is the box's own request with no text;
+ * it is sent as one short page, because a lookup would answer with up to 1000 rows. The box shows a refusal itself.
+ */
+export function firstRows(http: HttpClient, url: string, lookup: RequestCriteria, orderBy: string): Observable<any[]> {
+  const columns = lookup.filters();
+  const includes = lookupIncludes(lookup.relations().flatMap((r) => r.split(',')), columns);
+  lookup.output(null).filter([]).orderBy(orderBy).page(1).limit(DROPDOWN_ROWS);
+  lookup.relations.set(includes.length ? [includes.join(',')] : []);
+  return http
+    .get<any>(`${AppConfig.remoteServiceBaseUrl}${url}`, {
+      params: lookup.pairs() as Record<string, string>,
+      context: new HttpContext().set(SKIP_ERROR_TOAST, true)
+    })
+    .pipe(
+      map((response) => {
+        const rows: any[] = Array.isArray(response?.data) ? response.data : [];
+        // Some lists are not paged by the server.
+        return rows.slice(0, DROPDOWN_ROWS).map((row) => asLookupRow(row, columns, includes, []));
+      })
+    );
 }
 
 /** A copy of `value` without the relation at `path`, looking through `{data: …}` envelopes. */

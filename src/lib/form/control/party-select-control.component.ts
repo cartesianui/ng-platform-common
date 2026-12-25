@@ -14,12 +14,14 @@ import {
 import { CommonModule } from '@angular/common';
 import { FormControl, ReactiveFormsModule } from '@angular/forms';
 import { HttpClient } from '@angular/common/http';
-import { TypeaheadDirective, TypeaheadMatch, TypeaheadModule } from 'ngx-bootstrap/typeahead';
+import { TypeaheadMatch, TypeaheadModule } from 'ngx-bootstrap/typeahead';
 import { Observable, Observer, Subscription, asapScheduler, catchError, forkJoin, map, observeOn, of, switchMap } from 'rxjs';
 import { AppConfig, ObjectUtils, RequestCriteria, unwrapFractalData } from '@cartesianui/platform-core';
 import { PickListRequest } from './pick-list/pick-list.types';
 import { pickListDefinition } from './pick-list/pick-list.registry';
 import { PickListButtonComponent } from './pick-list/pick-list-button.component';
+import { firstRows } from './pick-list/pick-list.rows';
+import { OpenOnClickDirective } from './open-on-click.directive';
 
 /** One list the party box searches: its type value, the label shown beside a name, and its endpoint. */
 export interface PartySource {
@@ -62,7 +64,7 @@ interface PartyOption extends PartySelection {
 @Component({
   selector: 'party-select-control',
   standalone: true,
-  imports: [CommonModule, ReactiveFormsModule, TypeaheadModule, PickListButtonComponent],
+  imports: [CommonModule, ReactiveFormsModule, TypeaheadModule, OpenOnClickDirective, PickListButtonComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="party-select-control">
@@ -76,6 +78,7 @@ interface PartyOption extends PartySelection {
           [typeaheadMinLength]="1"
           [typeaheadWaitMs]="250"
           (typeaheadOnSelect)="onSelect($event)"
+          [openOnClick]="mayOpen"
           [formControl]="searchControl"
           (blur)="onBlur()"
           autocomplete="off"
@@ -113,7 +116,7 @@ interface PartyOption extends PartySelection {
 export class PartySelectControlComponent implements OnDestroy {
   private readonly http = inject(HttpClient);
   private readonly cdr = inject(ChangeDetectorRef);
-  @ViewChild(TypeaheadDirective) private typeahead?: TypeaheadDirective;
+  @ViewChild(OpenOnClickDirective) private opener?: OpenOnClickDirective;
 
   /** Lists to search. Defaults to customers and vendors. */
   sources = input<PartySource[]>(DEFAULT_PARTY_SOURCES);
@@ -139,7 +142,10 @@ export class PartySelectControlComponent implements OnDestroy {
   readonly options$: Observable<PartyOption[]> = new Observable((observer: Observer<string>) => {
     observer.next(this.searchControl.getRawValue());
   }).pipe(
-    switchMap((query: string) => (query ? this.search(query) : of([]))),
+    switchMap((query: string) => {
+      if (this.opener?.begin(query)) return this.opener.deliver(this.search(''));
+      return query ? this.search(query) : of([]);
+    }),
     // Same reason as selectable-control: hand ngx-bootstrap the result after the current change-detection pass.
     observeOn(asapScheduler)
   );
@@ -175,7 +181,7 @@ export class PartySelectControlComponent implements OnDestroy {
   }
 
   closeDropdown(): void {
-    this.typeahead?.hide();
+    this.opener?.close();
   }
 
   private take(option: PartyOption): void {
@@ -236,17 +242,21 @@ export class PartySelectControlComponent implements OnDestroy {
     if (text !== this.pickedDisplay) this.searchControl.setValue(this.pickedDisplay, { emitEvent: false });
   }
 
+  /** A preset whose name could not be read is a value too, although the box shows no text. */
+  protected readonly mayOpen = (): boolean => !!this.pickedDisplay || !this.partyId();
+
+  /** With no text: the first rows of every list. */
   private search(query: string): Observable<PartyOption[]> {
-    const params = this.criteria(query).pairs() as Record<string, string>;
+    const rowsOf = (source: PartySource): Observable<any[]> =>
+      query
+        ? this.http
+            .get<any>(`${AppConfig.remoteServiceBaseUrl}${source.url}`, { params: this.criteria(query).pairs() as Record<string, string> })
+            .pipe(map((res) => (this.toAppKeys(res?.data) ?? []) as any[]))
+        : firstRows(this.http, source.url, this.criteria(''), 'name');
 
     const requests = this.sources().map((source) =>
-      this.http.get<any>(`${AppConfig.remoteServiceBaseUrl}${source.url}`, { params }).pipe(
-        map((res) => {
-          const rows = (this.toAppKeys(res?.data) ?? []) as any[];
-          return rows
-            .filter((row) => row?.id)
-            .map((row) => this.toOption(row, source));
-        }),
+      rowsOf(source).pipe(
+        map((rows) => rows.filter((row) => row?.id).map((row) => this.toOption(row, source))),
         // One list failing (e.g. no permission on vendors) still shows the other; the error says why.
         catchError((err) => {
           const status = err?.status ?? err?.statusCode ?? null;

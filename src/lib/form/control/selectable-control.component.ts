@@ -31,7 +31,7 @@ import {
 } from '@angular/forms';
 import { CommonModule } from '@angular/common';
 import { HttpClient, HttpClientModule } from '@angular/common/http';
-import { TypeaheadDirective, TypeaheadModule } from 'ngx-bootstrap/typeahead';
+import { TypeaheadModule } from 'ngx-bootstrap/typeahead';
 import {
   Observable,
   Observer,
@@ -54,11 +54,13 @@ import { SearchFieldDescriptor } from '../../models/types';
 import { PickListColumn, PickListRequest } from './pick-list/pick-list.types';
 import { fixedLimitsInWords, pickListDefinition } from './pick-list/pick-list.registry';
 import { PickListButtonComponent } from './pick-list/pick-list-button.component';
+import { firstRows } from './pick-list/pick-list.rows';
+import { OpenOnClickDirective } from './open-on-click.directive';
 
 @Component({
   selector: 'selectable-control',
   standalone: true,
-  imports: [CommonModule, ReactiveFormsModule, TypeaheadModule, HttpClientModule, FixedPopupPositionDirective, PickListButtonComponent],
+  imports: [CommonModule, ReactiveFormsModule, TypeaheadModule, HttpClientModule, FixedPopupPositionDirective, OpenOnClickDirective, PickListButtonComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   providers: [
     {
@@ -96,6 +98,7 @@ import { PickListButtonComponent } from './pick-list/pick-list-button.component'
           [typeahead]="this.url() || this.optionsUrl() ? items$ : items()"
           [typeaheadOptionField]="displayField() ?? optionField()"
           (typeaheadOnSelect)="onSelect($event.item)"
+          [openOnClick]="mayOpen"
           [formControl]="searchControl"
           (blur)="handleBlur()"
           autocomplete="off"
@@ -222,7 +225,7 @@ import { PickListButtonComponent } from './pick-list/pick-list-button.component'
 })
 export class SelectableControlComponent<T = any> implements OnDestroy, AfterViewInit, ControlValueAccessor {
   @ViewChild('inputRef') inputRef!: ElementRef<HTMLInputElement>;
-  @ViewChild(TypeaheadDirective) private typeahead?: TypeaheadDirective;
+  @ViewChild(OpenOnClickDirective) private opener?: OpenOnClickDirective;
   protected injector = inject(Injector);
   protected renderer = inject(Renderer2);
   protected cdr = inject(ChangeDetectorRef);
@@ -415,6 +418,8 @@ export class SelectableControlComponent<T = any> implements OnDestroy, AfterView
           observer.next(this.searchControl.getRawValue());
         }).pipe(
           switchMap((query: string) => {
+            const opening = !!this.opener?.begin(query);
+            if (opening) return this.opener!.deliver(this.firstPage(urlValue));
             if (!query) return of([]);
             // Build the request through `RequestCriteria` so we go through
             // ONE Prettus param builder (formerly inline; the duplication
@@ -464,14 +469,9 @@ export class SelectableControlComponent<T = any> implements OnDestroy, AfterView
                     // `loadError`. The interceptor rethrows either a
                     // CartesianResponse or an HttpResponse clone; both carry
                     // `status`.
-                    const status = err?.status ?? err?.statusCode ?? null;
                     this.defer(() => {
                       this.items.set([]);
-                      this.loadError.set(
-                        status === 403
-                          ? 'You do not have permission to view these options.'
-                          : 'Could not load options. Please try again.'
-                      );
+                      this.loadError.set(this.whyNotLoaded(err));
                     });
                     this.cdr.markForCheck();
                   }
@@ -803,9 +803,39 @@ export class SelectableControlComponent<T = any> implements OnDestroy, AfterView
     );
   }
 
+  // --- Opening the dropdown by a click ---
+  /** The empty text is not enough: chips, and a value whose name is still being read, are values too. */
+  protected readonly mayOpen = (): boolean =>
+    !!this.listUrl() && ![...this.toArray(this.value()), ...this.toArray(this.pendingRawValue)].some((v) => v !== '');
+
+  /**
+   * The rows of a dropdown opened by a click. They do not go into `items`: that signal decides how a value the form
+   * sets later is resolved, and looking at a list must not change that. A picked row is added in `onSelect`.
+   */
+  private firstPage(url: string): Observable<T[]> {
+    const orderBy = this.listDefinition().orderBy ?? this.optionField();
+    return firstRows(this.http, url, this.buildPickerCriteria(''), orderBy).pipe(
+      tap(() => this.defer(() => this.loadError.set(null))),
+      catchError((err) => {
+        this.defer(() => this.loadError.set(this.whyNotLoaded(err)));
+        return of([]);
+      })
+    );
+  }
+
+  private whyNotLoaded(err: any): string {
+    return (err?.status ?? err?.statusCode) === 403
+      ? 'You do not have permission to view these options.'
+      : 'Could not load options. Please try again.';
+  }
+
   // --- Selection logic ---
   onSelect(item: T) {
     const key = this.getOptionKey(item);
+    // `setValue` resolves the picked object from `items`; a row of a clicked-open list is not there yet, or only as an older copy.
+    if (this.listUrl() && !this.items().includes(item)) {
+      this.items.update((items) => [item, ...items.filter((i) => !this.keysEqual(this.getOptionKey(i), key))]);
+    }
     // current keys array
     const currentKeys = this.toArray(this.value()) as any[];
 
@@ -834,7 +864,7 @@ export class SelectableControlComponent<T = any> implements OnDestroy, AfterView
   protected readonly listDefinition = computed(() => pickListDefinition(this.listUrl() ?? ''));
 
   closeDropdown(): void {
-    this.typeahead?.hide();
+    this.opener?.close();
   }
 
   protected readonly browseRequest = (): PickListRequest => {
