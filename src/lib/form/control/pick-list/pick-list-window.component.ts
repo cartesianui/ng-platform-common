@@ -27,6 +27,7 @@ import { PickListColumn, PickListRequest, PickListSource } from './pick-list.typ
 import { asDisplayRow, asLookupRow, lookupIncludes, readPath } from './pick-list.rows';
 
 const PAGE_SIZE = 25;
+const NO_PRICE = '—';
 let nextId = 1;
 
 interface PickRow {
@@ -333,7 +334,8 @@ export function openPickList(injector: Injector, request: PickListRequest): BsMo
       :host {
         display: flex;
         flex-direction: column;
-        max-height: 80vh;
+        /* Fixed, so the window does not jump while the results change under the search. */
+        height: 80vh;
         min-height: 0;
         font-size: 0.875rem;
       }
@@ -549,6 +551,7 @@ export function openPickList(injector: Injector, request: PickListRequest): BsMo
         flex: 1 1 auto;
         min-height: 220px;
         overflow: auto;
+        scrollbar-gutter: stable;
         border-top: 1px solid var(--ct-border-soft);
       }
       .pl-list--stale [role='listbox'] {
@@ -649,6 +652,10 @@ export function openPickList(injector: Injector, request: PickListRequest): BsMo
       .pl-tag--out {
         background: var(--ct-danger-soft);
         color: var(--ct-danger);
+      }
+      /* The words end where the numbers and the heading end, not the pill around them. */
+      .pl-end .pl-tag--out {
+        margin-inline-end: -6px;
       }
 
       .pl-state {
@@ -780,7 +787,6 @@ export function openPickList(injector: Injector, request: PickListRequest): BsMo
         }
         :host {
           height: 100%;
-          max-height: none;
         }
         .pl-row--head,
         .pl-cell,
@@ -987,7 +993,7 @@ export class PickListWindowComponent implements OnInit {
       under,
       cells,
       // A bare quantity needs its heading here: a phone shows no column header.
-      summary: [under, ...cells.map((c, i) => (this.columns[i].format === 'stock' && !c.out && c.text ? `${this.columns[i].label} ${c.text}` : c.text))].filter(Boolean).join(' · '),
+      summary: [under, ...cells.map((c, i) => (this.columns[i].format === 'stock' && !c.out && c.text ? `${this.columns[i].label} ${c.text}` : c.text))].filter((text) => text && text !== NO_PRICE).join(' · '),
       added: multi && isChosen,
       current: !multi && isChosen
     };
@@ -996,7 +1002,7 @@ export class PickListWindowComponent implements OnInit {
   private cell(column: PickListColumn, row: any): PickRow['cells'][number] {
     const value = readPath(row, column.key);
     const end = this.isNumber(column);
-    if (value === null || value === '') return { text: '', out: false, end };
+    if (value === null || value === '') return { text: column.format === 'money' ? NO_PRICE : '', out: false, end };
     switch (column.format) {
       case 'money':
         return { text: formatPrice(value), out: false, end };

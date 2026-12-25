@@ -255,6 +255,14 @@ describe('the pick-list window of a select box', () => {
     expect(win()!.querySelectorAll('.pl-tag--out').length).toBe(1);
   });
 
+  it('shows a dash for a missing price', async () => {
+    await create();
+    await open();
+    await answer(page([{ ...row(1), price: null }]));
+    expect(Array.from(options()[0].querySelectorAll('.pl-cell')).map((c) => c.textContent!.trim())).toEqual(['Sample category', '—', '1']);
+    expect(options()[0].querySelector('.pl-summary')!.textContent).not.toContain('—');
+  });
+
   it('narrows by a filter', async () => {
     await create();
     await open();
