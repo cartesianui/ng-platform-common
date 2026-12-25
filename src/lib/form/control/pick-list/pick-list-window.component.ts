@@ -276,7 +276,7 @@ export function openPickList(injector: Injector, request: PickListRequest): BsMo
     @if (picks().size) {
       <div class="pl-tray">
         <span>{{ picks().size }} selected:</span>
-        @for (pick of picks().values(); track pick.key) {
+        @for (pick of pickList(); track pick.key) {
           <span class="pl-chip">
             <span>{{ pick.label }}</span>
             <button type="button" [attr.aria-label]="'Remove ' + pick.label" (click)="unpick(pick.key)"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
@@ -830,6 +830,8 @@ export class PickListWindowComponent implements OnInit {
   /** Ticked rows by key. Kept apart from the page shown, so they survive paging and searching. */
   protected readonly picks = signal<ReadonlyMap<string, PickRow>>(new Map());
 
+  protected readonly pickList = computed(() => Array.from(this.picks().values()));
+
   protected readonly from = computed(() => (this.shownPage() - 1) * PAGE_SIZE + 1);
   protected readonly to = computed(() => Math.min(this.total(), this.shownPage() * PAGE_SIZE));
 
@@ -1053,7 +1055,7 @@ export class PickListWindowComponent implements OnInit {
 
   protected addSelected(): void {
     if (!this.picks().size) return;
-    this.request.pick(Array.from(this.picks().values(), (row) => row.item));
+    this.request.pick(this.pickList().map((row) => row.item));
     this.close();
   }
 

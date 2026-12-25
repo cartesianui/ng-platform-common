@@ -94,6 +94,6 @@ export function fixedLimitsInWords(url: string, params: Record<string, string | 
   if (customerType) words.push(`${customerType[0].toUpperCase()}${customerType.slice(1)} prices`);
   const types = params?.['accountingType.name'];
   if (types?.length) words.push(`${[types].flat().join(', ')} accounts`);
-  if (params?.['skuId']) words.push('The chosen product');
+  if (params?.['skuId'] || params?.['sku_id']) words.push('The chosen product');
   return words;
 }
