@@ -182,12 +182,29 @@ describe('the pick-list window of a select box', () => {
       expect(icon()).toBeNull();
     });
 
-    it('is disabled with the box', async () => {
+    it('is gone while the box is disabled, also by a fieldset around it, and back after', async () => {
+      const shown = () => getComputedStyle(icon()!).display !== 'none';
+      const room = () => (fixture.nativeElement.querySelector('.lookup-input-wrapper') as HTMLElement).style.paddingInlineEnd;
       const control = new FormControl<any>(null);
       control.disable();
       await create({ control });
       fixture.detectChanges();
-      expect(icon()!.disabled).toBeTrue();
+      expect(shown()).toBeFalse();
+      expect(room()).toBe('');
+
+      control.enable();
+      fixture.detectChanges();
+      await pause(5);
+      fixture.detectChanges();
+      expect(shown()).toBeTrue();
+      expect(room()).not.toBe('');
+
+      const around = document.createElement('fieldset');
+      around.disabled = true;
+      fixture.nativeElement.replaceWith(around);
+      around.append(fixture.nativeElement);
+      expect(shown()).toBeFalse();
+      around.replaceWith(fixture.nativeElement);
     });
 
     it('is small in a low box, and leaves a narrow box to its text', async () => {

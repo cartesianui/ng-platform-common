@@ -109,9 +109,9 @@ const FULL_BOX_HEIGHT = 40;
         outline: 2px solid var(--ct-primary);
         outline-offset: -2px;
       }
+      /* A box that cannot be changed offers nothing; :disabled also matches inside a disabled fieldset. */
       .browse-btn:disabled {
-        opacity: 0.5;
-        cursor: not-allowed;
+        display: none;
       }
     `
   ]
@@ -154,7 +154,7 @@ export class PickListButtonComponent implements OnInit, OnDestroy {
   // Inline and important: some order lines set the box's padding from outside.
   private readonly room = effect(() => {
     const icons = this.showCreate() ? 2 : 1;
-    const room = this.tooNarrow() ? null : this.low() ? (icons === 2 ? '58px' : '32px') : icons === 2 ? '70px' : '38px';
+    const room = this.tooNarrow() || this.disabled() ? null : this.low() ? (icons === 2 ? '58px' : '32px') : icons === 2 ? '70px' : '38px';
     if (room) this.box()?.style.setProperty('padding-inline-end', room, 'important');
     else this.box()?.style.removeProperty('padding-inline-end');
   });
