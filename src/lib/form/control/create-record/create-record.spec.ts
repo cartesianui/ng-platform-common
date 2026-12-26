@@ -107,6 +107,26 @@ describe('The "+" on a select box', () => {
     }
   });
 
+  it('is gone with the list icon while the box is disabled, and leaves the size of the box as it is', async () => {
+    setUp();
+    await start();
+    const { control } = fixture.componentInstance;
+    const shown = () => [plus()!, list()!].map((icon) => getComputedStyle(icon).display !== 'none');
+    const size = () => {
+      const { width, height } = fixture.nativeElement.querySelector('.lookup-input-wrapper').getBoundingClientRect();
+      return [width, height];
+    };
+    const before = size();
+    expect(shown()).toEqual([true, true]);
+    control.disable();
+    await settle();
+    expect(shown()).toEqual([false, false]);
+    expect(size()).toEqual(before);
+    control.enable();
+    await settle();
+    expect(shown()).toEqual([true, true]);
+  });
+
   it('is not there without the permission, or in an app that offers no forms', async () => {
     setUp();
     granted = [];
