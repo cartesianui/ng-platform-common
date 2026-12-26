@@ -185,6 +185,11 @@ import { OpenOnClickDirective } from './open-on-click.directive';
         background-color: inherit;
         color: var(--ct-text, inherit);
       }
+      /* With the list icon: what the icon takes comes off the text, never off the box; 120px is the shortest box with one. */
+      .lookup-input-wrapper:has(.browse-btn) input {
+        min-width: 60px;
+        text-overflow: ellipsis;
+      }
       .lookup-input-wrapper input::placeholder {
         color: var(--ct-text-faint);
       }
