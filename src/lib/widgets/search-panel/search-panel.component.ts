@@ -93,6 +93,7 @@ import { fromPickerDate, toPickerDate } from '../../helpers/picker-date.helpers'
               <!-- Entity lookup (selectable-control) -->
               <ng-container *ngIf="field.type === 'entity'">
                 <selectable-control
+                  [create]="false"
                   [url]="field.url"
                   [optionField]="field.optionField || 'name'"
                   [optionKey]="field.optionKey || 'id'"

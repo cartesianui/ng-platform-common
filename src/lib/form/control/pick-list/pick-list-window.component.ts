@@ -25,6 +25,7 @@ import { SelectControlComponent } from '../select-control.component';
 import { SelectableControlComponent } from '../selectable-control.component';
 import { PickListColumn, PickListRequest, PickListSource } from './pick-list.types';
 import { asDisplayRow, asLookupRow, lookupIncludes, readPath } from './pick-list.rows';
+import { keepPageScroll } from './keep-page-scroll';
 
 const PAGE_SIZE = 25;
 const NO_PRICE = '—';
@@ -45,7 +46,7 @@ interface PickRow {
 
 /** Opens the window for a box. Reached only through `import()`, so a page pays for it on the first click. */
 export function openPickList(injector: Injector, request: PickListRequest): BsModalRef {
-  return injector.get(BsModalService).show(PickListWindowComponent, {
+  return keepPageScroll(() => injector.get(BsModalService).show(PickListWindowComponent, {
     initialState: { request },
     class: 'modal-dialog-centered pick-list-dialog',
     ariaLabelledBy: `pick-list-${nextId}-title`,
@@ -54,7 +55,7 @@ export function openPickList(injector: Injector, request: PickListRequest): BsMo
     animated: false,
     backdrop: false,
     keyboard: false
-  });
+  }));
 }
 
 /**

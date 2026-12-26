@@ -21,6 +21,7 @@ import { FixedPopupPositionDirective } from '../../directives';
 import { PickListRequest } from './pick-list/pick-list.types';
 import { pickListDefinition } from './pick-list/pick-list.registry';
 import { PickListButtonComponent } from './pick-list/pick-list-button.component';
+import { CreatedRecord, RecordCreator, RecordCreators } from './create-record/record-creators';
 import { firstRows } from './pick-list/pick-list.rows';
 import { OpenOnClickDirective } from './open-on-click.directive';
 
@@ -90,6 +91,9 @@ interface PartyOption extends PartySelection {
           [plural]="plural()"
           (opening)="closeDropdown()"
           (failed)="loadError.set($event)"
+          [creators]="creators()"
+          [typed]="unpickedText"
+          (created)="onCreated($event)"
         ></pick-list-button>
       </div>
       <div *ngIf="loadError()" class="lookup-error small mt-1" role="alert">{{ loadError() }}</div>
@@ -228,6 +232,20 @@ export class PartySelectControlComponent implements OnDestroy {
       lists: lists.length > 1 ? lists : undefined
     };
   };
+
+  /** The "+": the create form of each list this box searches. */
+  private readonly recordCreators = inject(RecordCreators);
+  protected readonly creators = computed(() => this.sources().map((s) => this.recordCreators.for(s.url)).filter((c): c is RecordCreator => !!c));
+  protected readonly unpickedText = (): string => (this.pickedDisplay ? '' : this.searchControl.getRawValue().trim());
+
+  protected onCreated({ creator, record }: CreatedRecord): void {
+    const source = this.sources().find((s) => s.url.split('?')[0] === creator.url);
+    if (!source) return;
+    const option = this.toOption(record, source);
+    this.loadError.set(null);
+    this.setDisplay(option.display);
+    this.take(option);
+  }
 
   onBlur(): void {
     const text = this.searchControl.getRawValue();
