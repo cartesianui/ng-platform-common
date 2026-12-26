@@ -54,6 +54,7 @@ import { SearchFieldDescriptor } from '../../models/types';
 import { PickListColumn, PickListRequest } from './pick-list/pick-list.types';
 import { fixedLimitsInWords, pickListDefinition } from './pick-list/pick-list.registry';
 import { PickListButtonComponent } from './pick-list/pick-list-button.component';
+import { CreatedRecord, RecordCreators } from './create-record/record-creators';
 import { firstRows } from './pick-list/pick-list.rows';
 import { OpenOnClickDirective } from './open-on-click.directive';
 
@@ -114,6 +115,9 @@ import { OpenOnClickDirective } from './open-on-click.directive';
           [disabled]="searchControl.disabled"
           (opening)="closeDropdown()"
           (failed)="loadError.set($event)"
+          [creators]="creators()"
+          [typed]="unpickedText"
+          (created)="onCreated($event)"
         ></pick-list-button>
       </div>
 
@@ -307,6 +311,8 @@ export class SelectableControlComponent<T = any> implements OnDestroy, AfterView
 
   /** The icon that opens the list in a window. Only a box fed by the API ever has it; `false` turns it off. */
   browse = input(true);
+  /** The "+" that makes a new record and picks it, where the app has a create form for this list. `false` turns it off, as on a filter. */
+  create = input(true);
   /** Columns for the window, when this form needs others than the list's registered ones. */
   browseColumns = input<PickListColumn[] | null>(null);
   /** Filters for the window, likewise. Each key must be searchable on the API. */
@@ -912,6 +918,36 @@ export class SelectableControlComponent<T = any> implements OnDestroy, AfterView
     } catch {
       return false; // a validator that needs its form around it
     }
+  }
+
+  // --- A new record from the "+" ---
+  private readonly recordCreators = inject(RecordCreators);
+  protected readonly creators = computed(() => {
+    const creator = this.create() && !this.multi() && !this.readonly() ? this.recordCreators.for(this.listUrl()) : null;
+    return creator ? [creator] : [];
+  });
+
+  protected readonly unpickedText = (): string => (this.toArray(this.value()).some((v) => v !== '') ? '' : (this.searchControl.value ?? '').trim());
+
+  /** Read back as an edit form reads a value, so the form gets the server's defaults (customer type, filer status) too. */
+  protected onCreated({ record }: CreatedRecord): void {
+    const url = this.getByIdUrl() ?? this.listUrl()!;
+    this.subs.add(
+      this.readById(url, record.id)
+        .pipe(
+          map((res: any) => {
+            const item = res?.data ?? res;
+            return unwrapFractalData(
+              AppConfig.keysFormatAPI !== AppConfig.keysFormatAPP ? ObjectUtils.convertObjectKeys(item, AppConfig.keysFormatAPI, AppConfig.keysFormatAPP) : item
+            );
+          }),
+          catchError(() => of(record))
+        )
+        .subscribe((item) => {
+          this.takePicked([item ?? record]);
+          this.cdr.markForCheck();
+        })
+    );
   }
 
   /** Rows picked in the window end where a dropdown pick ends: the text, then `setValue`. */
