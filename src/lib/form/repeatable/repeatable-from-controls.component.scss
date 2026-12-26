@@ -21,8 +21,7 @@
 // A line from "Add several…" with a required cell still to be typed (quantity, or a price the product does not have).
 // An empty input is one that shows its placeholder.
 .repeatable-row--picked ::ng-deep input[required]:placeholder-shown:not(:focus):not(.is-invalid) {
-  border-color: var(--ct-warning);
-  box-shadow: 0 0 0 1px var(--ct-warning);
+  border-color: var(--ct-danger); // the colour of the "is required" message under it
 }
 
 .repeatable-row__actions {

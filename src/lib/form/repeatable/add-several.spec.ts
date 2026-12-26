@@ -260,14 +260,14 @@ describe('"Add several…" on a repeatable form', () => {
   });
 
   it('marks every required cell still empty on a new line, and nothing else', async () => {
-    document.documentElement.style.setProperty('--ct-warning', 'rgb(1, 2, 3)');
+    document.documentElement.style.setProperty('--ct-danger', 'rgb(1, 2, 3)');
     try {
       await create();
       addButtons()[0].click();
       host.form.addPicked([lookup(1)]);
       await settle();
       const marked = () => Array.from<HTMLInputElement>(fixture.nativeElement.querySelectorAll('.repeatable-row input'))
-        .filter((input) => getComputedStyle(input).boxShadow.includes('rgb(1, 2, 3)'));
+        .filter((input) => getComputedStyle(input).borderTopColor.includes('rgb(1, 2, 3)'));
       const [, line] = Array.from<HTMLElement>(fixture.nativeElement.querySelectorAll('.repeatable-row'));
       const price = line.querySelector<HTMLInputElement>('.price')!;
       expect(marked()).toEqual([quantities()[1], price]);
@@ -275,7 +275,7 @@ describe('"Add several…" on a repeatable form', () => {
       price.value = '0.00';
       expect(marked()).toEqual([quantities()[1]]);
     } finally {
-      document.documentElement.style.removeProperty('--ct-warning');
+      document.documentElement.style.removeProperty('--ct-danger');
     }
   });
 
