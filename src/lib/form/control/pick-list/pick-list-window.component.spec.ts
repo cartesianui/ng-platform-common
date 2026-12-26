@@ -213,6 +213,16 @@ describe('the pick-list window of a select box', () => {
       expect(icon()).not.toBeNull();
     });
 
+    it('keeps the text of a short box clear of it', async () => {
+      await create();
+      const box = fixture.nativeElement.querySelector('.lookup-input-wrapper') as HTMLElement;
+      // The shortest box that has the icon, with the layout the theme gives it
+      box.style.cssText += ';display: flex; box-sizing: border-box; width: 120px; padding-inline-start: 12px;';
+      await pause(60);
+      fixture.detectChanges();
+      expect(box.querySelector('input')!.getBoundingClientRect().right).toBeLessThanOrEqual(icon()!.getBoundingClientRect().left);
+    });
+
     it('does not take the focus from the input on press', async () => {
       await create();
       const press = new MouseEvent('mousedown', { bubbles: true, cancelable: true });
