@@ -1218,6 +1218,13 @@ export class SelectableControlComponent<T = any> implements OnDestroy, AfterView
     } else {
       this.setResolvedValue(value);
       this.pendingRawValue = null;
+
+      // Another record's id, set after one was already loaded: it is not among the loaded ones, so read it too.
+      const url = this.getByIdUrl() ?? this.optionsUrl() ?? this.url();
+      if (url && !this.multi() && (isUuid(value) || isValidInteger(value)) && !this.resolveItemsFromValue(value).length) {
+        this.lastFetchedId = null;
+        this.getItemById(value);
+      }
     }
 
     // Also clear both when null/empty
