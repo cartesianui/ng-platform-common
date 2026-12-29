@@ -311,6 +311,8 @@ describe('the pick-list window of a select box', () => {
     });
     const request = await answer(page([order(1, null, { data: { id: 'c-1', name: 'Sample Shop' } }), order(2, 'Typed Name', null)]));
     expect(request.request.params.get('include')).toBe('customer');
+    expect(request.request.params.get('orderBy')).toBe('ordered_at;created_at;id');
+    expect(request.request.params.get('sortedBy')).toBe('desc;desc;desc');
     const cells = options().map((o) => Array.from(o.querySelectorAll('.pl-cell')).map((c) => c.textContent!.trim()));
     expect(cells.map((c) => c[0])).toEqual(['Sample Shop', 'Typed Name']);
     expect(cells[0][1]).toContain('2026');

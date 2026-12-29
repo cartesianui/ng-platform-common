@@ -16,13 +16,14 @@ const PARTY = (singular: string, plural: string, numberKey: string): PickListDef
   ]
 });
 
-/** A numbered document: whose it is, when, and how much. `total` is left out where the document carries no money. */
+/** A numbered document, latest first: whose it is, when, and how much. `total` is left out where the document carries no money. */
 const DOCUMENT = (singular: string, plural: string, include: string[], columns: PickListColumn[]): PickListDefinition => ({
   singular,
   plural,
   nameLabel: 'Number',
   include,
-  columns
+  columns,
+  latestBy: columns.find((column) => column.format === 'date')?.key
 });
 const PARTY_WIDTH = 'minmax(0, 1.4fr)';
 const ON = (key: string): PickListColumn => ({ key, label: 'Date', format: 'date', width: '110px' });

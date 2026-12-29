@@ -958,8 +958,9 @@ export class PickListWindowComponent implements OnInit {
       const value = this.filterValues()[field.key];
       if (value !== undefined) request.where(field.key, field.operator ?? '=', value);
     }
-    // The id settles equal names, so no row shows on two pages or on none.
-    request.orderBy(definition.orderBy ?? optionField).orderBy('id');
+    // The id settles equal names and dates, so no row shows on two pages or on none.
+    if (definition.latestBy) request.orderByDesc(definition.latestBy).orderByDesc('createdAt').orderByDesc('id');
+    else request.orderBy(definition.orderBy ?? optionField).orderBy('id');
     request.page(page).limit(PAGE_SIZE);
 
     return http
