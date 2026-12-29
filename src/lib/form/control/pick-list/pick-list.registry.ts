@@ -1,4 +1,4 @@
-import { PickListDefinition } from './pick-list.types';
+import { PickListColumn, PickListDefinition } from './pick-list.types';
 
 const PARTY = (singular: string, plural: string, numberKey: string): PickListDefinition => ({
   singular,
@@ -15,6 +15,18 @@ const PARTY = (singular: string, plural: string, numberKey: string): PickListDef
     { key: 'phone', label: 'Phone', operator: 'like' }
   ]
 });
+
+/** A numbered document: whose it is, when, and how much. `total` is left out where the document carries no money. */
+const DOCUMENT = (singular: string, plural: string, include: string[], columns: PickListColumn[]): PickListDefinition => ({
+  singular,
+  plural,
+  nameLabel: 'Number',
+  include,
+  columns
+});
+const PARTY_WIDTH = 'minmax(0, 1.4fr)';
+const ON = (key: string): PickListColumn => ({ key, label: 'Date', format: 'date', width: '110px' });
+const TOTAL = (key: string): PickListColumn => ({ key, label: 'Total', format: 'money', width: '140px' });
 
 /**
  * Richer columns and filters per list URL (without its query string), so the forms need no change.
@@ -63,6 +75,35 @@ const DEFINITIONS: Record<string, PickListDefinition> = {
       { key: 'code', label: 'Code', operator: 'like' }
     ]
   },
+  '/sales-orders': DOCUMENT('sale order', 'sale orders', ['customer'], [
+    { key: 'customerName', orKey: 'customer.name', label: 'Customer', width: PARTY_WIDTH },
+    ON('orderedAt'),
+    TOTAL('grandTotal')
+  ]),
+  '/purchase-orders': DOCUMENT('purchase order', 'purchase orders', ['vendor'], [
+    { key: 'vendor.name', label: 'Vendor', width: PARTY_WIDTH },
+    ON('orderedAt'),
+    TOTAL('grandTotal')
+  ]),
+  '/delivery-notes': DOCUMENT('delivery note', 'delivery notes', ['customer'], [
+    { key: 'customer.name', label: 'Customer', width: PARTY_WIDTH },
+    ON('deliveredAt')
+  ]),
+  '/receive-notes': DOCUMENT('receive note', 'receive notes', ['vendor'], [
+    { key: 'vendor.name', label: 'Vendor', width: PARTY_WIDTH },
+    ON('receivedAt')
+  ]),
+  '/visits': DOCUMENT('visit', 'visits', ['patient'], [
+    { key: 'patient.name', label: 'Patient', width: PARTY_WIDTH },
+    ON('visitedAt'),
+    TOTAL('grandTotal')
+  ]),
+  // Invoices, bills and memos share this list. A sale without a customer has the name typed on its order, if any.
+  '/invoices': DOCUMENT('document', 'documents', ['party', 'invoiceable'], [
+    { key: 'party.name', orKey: 'invoiceable.customerName', label: 'Customer or vendor', width: PARTY_WIDTH },
+    ON('invoiceDate'),
+    TOTAL('total')
+  ]),
   '/batches': {
     singular: 'batch',
     plural: 'batches',
