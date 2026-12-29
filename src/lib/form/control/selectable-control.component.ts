@@ -824,8 +824,7 @@ export class SelectableControlComponent<T = any> implements OnDestroy, AfterView
    * sets later is resolved, and looking at a list must not change that. A picked row is added in `onSelect`.
    */
   private firstPage(url: string): Observable<T[]> {
-    const orderBy = this.listDefinition().orderBy ?? this.optionField();
-    return firstRows(this.http, url, this.buildPickerCriteria(''), orderBy).pipe(
+    return firstRows(this.http, url, this.buildPickerCriteria(''), this.listDefinition(), this.optionField()).pipe(
       tap(() => this.defer(() => this.loadError.set(null))),
       catchError((err) => {
         this.defer(() => this.loadError.set(this.whyNotLoaded(err)));

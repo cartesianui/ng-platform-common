@@ -24,7 +24,7 @@ import { formatPrice } from '../../../helpers/currency.helpers';
 import { SelectControlComponent } from '../select-control.component';
 import { SelectableControlComponent } from '../selectable-control.component';
 import { PickListColumn, PickListRequest, PickListSource } from './pick-list.types';
-import { asDisplayRow, asLookupRow, lookupIncludes, readPath } from './pick-list.rows';
+import { asDisplayRow, asLookupRow, lookupIncludes, readPath, sortRows } from './pick-list.rows';
 import { keepPageScroll } from './keep-page-scroll';
 
 const PAGE_SIZE = 25;
@@ -958,9 +958,7 @@ export class PickListWindowComponent implements OnInit {
       const value = this.filterValues()[field.key];
       if (value !== undefined) request.where(field.key, field.operator ?? '=', value);
     }
-    // The id settles equal names and dates, so no row shows on two pages or on none.
-    if (definition.latestBy) request.orderByDesc(definition.latestBy).orderByDesc('createdAt').orderByDesc('id');
-    else request.orderBy(definition.orderBy ?? optionField).orderBy('id');
+    sortRows(request, definition, optionField);
     request.page(page).limit(PAGE_SIZE);
 
     return http

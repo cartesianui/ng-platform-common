@@ -644,6 +644,14 @@ describe('opening the dropdown by a click', () => {
     expect(requests().length).toBe(0);
   });
 
+  it('starts at the latest document, as the window does', async () => {
+    await create({ url: '/sales-orders', include: null, lookupFields: null });
+    await click();
+    const { params } = requests()[0].request;
+    expect(params.get('orderBy')).toBe('ordered_at;created_at;id');
+    expect(params.get('sortedBy')).toBe('desc;desc;desc');
+  });
+
   it('picks from it what a typed search gives', async () => {
     await create();
     await click();
