@@ -1021,7 +1021,8 @@ export class PickListWindowComponent implements OnInit {
   }
 
   private cell(column: PickListColumn, row: any): PickRow['cells'][number] {
-    const value = readPath(row, column.key);
+    const own = readPath(row, column.key);
+    const value = own || !column.orKey ? own : readPath(row, column.orKey);
     const end = this.isNumber(column);
     if (value === null || value === '') return { text: column.format === 'money' ? NO_PRICE : '', out: false, end };
     switch (column.format) {

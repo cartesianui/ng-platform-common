@@ -6,6 +6,8 @@ import { SearchFieldDescriptor } from '../../../models/types';
 export interface PickListColumn {
   /** Path in the listing row, camelCase, dots for an included relation: `product.category.name`. */
   key: string;
+  /** Read when `key` is empty: a walk-in order carries a typed name beside its customer. */
+  orKey?: string;
   label: string;
   /** `stock` is a plain quantity, or a red "Out of stock" at zero or less. Default `text`. */
   format?: 'text' | 'money' | 'date' | 'stock';

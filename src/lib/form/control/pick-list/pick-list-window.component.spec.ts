@@ -298,6 +298,30 @@ describe('the pick-list window of a select box', () => {
     expect(options()[0].querySelector('.pl-summary')!.textContent).not.toContain('—');
   });
 
+  it('tells documents apart by customer, date and total, a walk-in by the name typed on the order', async () => {
+    await create({ url: '/sales-orders', include: null, lookupFields: null });
+    await open();
+    const order = (n: number, typed: string | null, customer: any) => ({
+      id: `id-${n}`,
+      name: `SO-${n}`,
+      customer_name: typed,
+      ordered_at: '2026-12-05',
+      grand_total: '1250.50',
+      customer
+    });
+    const request = await answer(page([order(1, null, { data: { id: 'c-1', name: 'Sample Shop' } }), order(2, 'Typed Name', null)]));
+    expect(request.request.params.get('include')).toBe('customer');
+    const cells = options().map((o) => Array.from(o.querySelectorAll('.pl-cell')).map((c) => c.textContent!.trim()));
+    expect(cells.map((c) => c[0])).toEqual(['Sample Shop', 'Typed Name']);
+    expect(cells[0][1]).toContain('2026');
+    expect(cells[0][2]).toContain('1,250.50');
+
+    options()[0].click();
+    await settle();
+    // The form still gets what a dropdown pick gives: nothing of the window's own columns.
+    expect(host.log.filter(([kind]) => kind === 'entity').pop()![1]).toEqual({ id: 'id-1', name: 'SO-1' });
+  });
+
   it('narrows by a filter', async () => {
     await create();
     await open();
