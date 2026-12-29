@@ -1,6 +1,7 @@
 import { HttpClient, HttpContext } from '@angular/common/http';
 import { Observable, map } from 'rxjs';
 import { AppConfig, ObjectUtils, RequestCriteria, SKIP_ERROR_TOAST, unwrapFractalData } from '@cartesianui/platform-core';
+import { PickListDefinition } from './pick-list.types';
 
 const convert = (): boolean => AppConfig.keysFormatAPI !== AppConfig.keysFormatAPP;
 const toApi = (key: string): string => (convert() ? ObjectUtils.convertKey(key, AppConfig.keysFormatAPP, AppConfig.keysFormatAPI) : key);
@@ -39,6 +40,12 @@ export function asLookupRow(raw: any, columns: string[], boxIncludes: string[], 
   return toApp(row);
 }
 
+/** A list's order, the same in the window and the dropdown. The id settles equal names and dates, so paging neither repeats nor skips a row. */
+export function sortRows(request: RequestCriteria, { orderBy, latestBy }: Pick<PickListDefinition, 'orderBy' | 'latestBy'>, optionField: string): void {
+  if (latestBy) request.orderByDesc(latestBy).orderByDesc('createdAt').orderByDesc('id');
+  else request.orderBy(orderBy ?? optionField).orderBy('id');
+}
+
 /** As many rows as ngx-bootstrap shows in a dropdown. */
 const DROPDOWN_ROWS = 20;
 
@@ -46,10 +53,11 @@ const DROPDOWN_ROWS = 20;
  * The first rows of a box's list, for a dropdown opened without typing. `lookup` is the box's own request with no text;
  * it is sent as one short page, because a lookup would answer with up to 1000 rows. The box shows a refusal itself.
  */
-export function firstRows(http: HttpClient, url: string, lookup: RequestCriteria, orderBy: string): Observable<any[]> {
+export function firstRows(http: HttpClient, url: string, lookup: RequestCriteria, definition: PickListDefinition, optionField: string): Observable<any[]> {
   const columns = lookup.filters();
   const includes = lookupIncludes(lookup.relations().flatMap((r) => r.split(',')), columns);
-  lookup.output(null).filter([]).orderBy(orderBy).page(1).limit(DROPDOWN_ROWS);
+  sortRows(lookup, definition, optionField);
+  lookup.output(null).filter([]).page(1).limit(DROPDOWN_ROWS);
   lookup.relations.set(includes.length ? [includes.join(',')] : []);
   return http
     .get<any>(`${AppConfig.remoteServiceBaseUrl}${url}`, {

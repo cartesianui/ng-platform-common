@@ -271,7 +271,7 @@ export class PartySelectControlComponent implements OnDestroy {
         ? this.http
             .get<any>(`${AppConfig.remoteServiceBaseUrl}${source.url}`, { params: this.criteria(query).pairs() as Record<string, string> })
             .pipe(map((res) => (this.toAppKeys(res?.data) ?? []) as any[]))
-        : firstRows(this.http, source.url, this.criteria(''), 'name');
+        : firstRows(this.http, source.url, this.criteria(''), {}, 'name');
 
     const requests = this.sources().map((source) =>
       rowsOf(source).pipe(

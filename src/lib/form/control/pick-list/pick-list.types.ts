@@ -30,7 +30,7 @@ export interface PickListDefinition {
   include?: string[];
   /** Column the list is sorted by. Default: the box's `optionField`. */
   orderBy?: string;
-  /** Date the window lists latest first, instead of `orderBy`. The dropdown keeps `orderBy`. */
+  /** Date the list is sorted by, latest first, instead of `orderBy`. */
   latestBy?: string;
 }
 
