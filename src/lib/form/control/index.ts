@@ -10,3 +10,4 @@ export * from './party-select-control.component';
 export * from './pick-list';
 export * from './create-record';
 export * from './two-line-text.directive';
+export * from './similar-name-note.component';
